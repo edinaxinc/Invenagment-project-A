@@ -230,7 +230,6 @@ export default function ProductsPage() {
 
       <div className="flex-1 overflow-auto p-6">
         <Switch>
-          <Route path="/products" component={ProductsTab} />
           <Route path="/products/categories">
             {isAdmin ? <CategoriesTab /> : <Redirect to="/products" />}
           </Route>
@@ -249,6 +248,7 @@ export default function ProductsPage() {
           <Route path="/products/request">
             {!isAdmin ? <StaffRequestProductForm /> : <Redirect to="/products" />}
           </Route>
+          <Route path="/products" component={ProductsTab} />
           <Route>
             <Redirect to="/products" />
           </Route>
