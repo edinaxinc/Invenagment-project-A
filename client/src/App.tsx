@@ -121,6 +121,9 @@ function AppLayout({ children }: { children: React.ReactNode }) {
 }
 
 function AuthenticatedRouter() {
+  const [location] = useLocation();
+  console.log("AuthenticatedRouter location:", location);
+  
   return (
     <AppLayout>
       <Switch>
