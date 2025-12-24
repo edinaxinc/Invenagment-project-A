@@ -1,95 +1,294 @@
-import { Building2, LogOut } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import AdminDashboard from "./admin";
+import StaffWelcomePage from "./staff-welcome";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { FormInput } from "@/components/common";
+
+interface SystemStatus {
+  systemInitialized: boolean;
+  hasAdmin: boolean;
+  themeColor: string;
+}
+
+type OnboardingStep = "name" | "password" | "invitation" | "complete";
 
 export default function HomePage() {
-  const { user, logout, isLoggingOut } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const { toast } = useToast();
+  
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>("complete");
+  const [nameForm, setNameForm] = useState({ firstName: "", lastName: "" });
+  const [passwordForm, setPasswordForm] = useState({ password: "", confirmPassword: "" });
+  const [invitationCode, setInvitationCode] = useState("");
+  const [onboardingError, setOnboardingError] = useState("");
 
-  const initials = user
-    ? `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`.toUpperCase() || "U"
-    : "U";
+  const { data: status, isLoading: statusLoading } = useQuery<SystemStatus>({
+    queryKey: ["/api/system/status"],
+  });
 
-  return (
-    <div className="min-h-screen bg-background">
-      <header className="flex items-center justify-between gap-4 px-4 md:px-6 lg:px-8 py-4 border-b">
-        <div className="flex items-center gap-3">
-          <Building2 className="h-8 w-8 text-primary" />
-          <h1 className="text-xl font-semibold">PropManage</h1>
+  const initializeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/system/initialize");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/system/status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      setOnboardingStep("complete");
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const completeNameMutation = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string }) => {
+      const res = await apiRequest("POST", "/api/users/complete-name", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const completeOnboardingMutation = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string; password: string; invitationCode: string }) => {
+      const res = await apiRequest("POST", "/api/users/complete-onboarding", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      setOnboardingStep("complete");
+    },
+    onError: (error: Error) => {
+      setOnboardingError(error.message);
+    },
+  });
+
+  useEffect(() => {
+    if (!authLoading && !statusLoading && user && status) {
+      const needsName = !user.firstName || !user.lastName;
+      const isNewUser = !user.role || user.role === "staff";
+      const hasAdmin = status.hasAdmin;
+      const isInitialized = status.systemInitialized;
+
+      if (!hasAdmin && needsName) {
+        setOnboardingStep("name");
+      } else if (!hasAdmin && !needsName) {
+        initializeMutation.mutate();
+      } else if (hasAdmin && isNewUser && needsName) {
+        setOnboardingStep("name");
+      } else if (hasAdmin && isNewUser && !user.password && !needsName) {
+        setOnboardingStep("password");
+      } else {
+        setOnboardingStep("complete");
+      }
+    }
+  }, [user, status, authLoading, statusLoading]);
+
+  const handleNameSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameForm.firstName || !nameForm.lastName) {
+      setOnboardingError("Please enter both first and last name");
+      return;
+    }
+    setOnboardingError("");
+
+    if (!status?.hasAdmin) {
+      completeNameMutation.mutate(nameForm, {
+        onSuccess: () => {
+          initializeMutation.mutate();
+        },
+      });
+    } else {
+      setOnboardingStep("password");
+    }
+  };
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordForm.password !== passwordForm.confirmPassword) {
+      setOnboardingError("Passwords do not match");
+      return;
+    }
+    if (passwordForm.password.length < 8) {
+      setOnboardingError("Password must be at least 8 characters");
+      return;
+    }
+    setOnboardingError("");
+    setOnboardingStep("invitation");
+  };
+
+  const handleInvitationSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invitationCode) {
+      setOnboardingError("Please enter the invitation code");
+      return;
+    }
+    setOnboardingError("");
+    completeOnboardingMutation.mutate({
+      firstName: nameForm.firstName,
+      lastName: nameForm.lastName,
+      password: passwordForm.password,
+      invitationCode,
+    });
+  };
+
+  if (authLoading || statusLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="space-y-4 w-full max-w-md p-8">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-8 w-3/4" />
+          <Skeleton className="h-8 w-1/2" />
         </div>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
-          <div className="flex items-center gap-2">
-            <Avatar className="h-8 w-8">
-              <AvatarImage src={user?.profileImageUrl || undefined} alt={user?.firstName || "User"} />
-              <AvatarFallback>{initials}</AvatarFallback>
-            </Avatar>
-            <span className="text-sm font-medium hidden sm:inline">
-              {user?.firstName} {user?.lastName}
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => logout()}
-            disabled={isLoggingOut}
-            data-testid="button-logout"
-            aria-label="Logout"
-          >
-            <LogOut className="h-5 w-5" />
-          </Button>
-        </div>
-      </header>
+      </div>
+    );
+  }
 
-      <main className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold mb-2">
-            Welcome, {user?.firstName || "User"}!
-          </h2>
-          <p className="text-muted-foreground">
-            Property Management Procurement System - Project Foundation Ready
-          </p>
-        </div>
+  if (onboardingStep !== "complete") {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Dialog open={true} onOpenChange={() => {}}>
+          <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
+            {onboardingStep === "name" && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>Welcome! Let's get started</DialogTitle>
+                  <DialogDescription>
+                    Please enter your first and last name
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleNameSubmit} className="space-y-4">
+                  <FormInput
+                    id="onboardFirstName"
+                    label="First Name"
+                    value={nameForm.firstName}
+                    onChange={(e) => setNameForm({ ...nameForm, firstName: e.target.value })}
+                    required
+                  />
+                  <FormInput
+                    id="onboardLastName"
+                    label="Last Name"
+                    value={nameForm.lastName}
+                    onChange={(e) => setNameForm({ ...nameForm, lastName: e.target.value })}
+                    required
+                  />
+                  {onboardingError && (
+                    <p className="text-sm text-destructive">{onboardingError}</p>
+                  )}
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={completeNameMutation.isPending || initializeMutation.isPending}
+                    data-testid="button-continue-name"
+                  >
+                    {completeNameMutation.isPending || initializeMutation.isPending
+                      ? "Processing..."
+                      : "Continue"}
+                  </Button>
+                </form>
+              </>
+            )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Project Setup Complete</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground mb-4">
-              The project foundation has been set up successfully. The following components are ready:
-            </p>
-            <ul className="space-y-2 text-sm">
-              <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-                React frontend with Tailwind CSS
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-                PostgreSQL database configured
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-                Replit Auth integration
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-                Light/Dark mode theme support
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-                Component folder structure per README
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-yellow-500" />
-                Awaiting Prompt 2: Complete user/auth system
-              </li>
-            </ul>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
-  );
+            {onboardingStep === "password" && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>Create your password</DialogTitle>
+                  <DialogDescription>
+                    Set a secure password for your account
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                  <FormInput
+                    id="onboardPassword"
+                    label="Password"
+                    type="password"
+                    value={passwordForm.password}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
+                    required
+                    showPasswordToggle
+                    helperText="Minimum 8 characters"
+                  />
+                  <FormInput
+                    id="onboardConfirmPassword"
+                    label="Confirm Password"
+                    type="password"
+                    value={passwordForm.confirmPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                    required
+                    showPasswordToggle
+                  />
+                  {onboardingError && (
+                    <p className="text-sm text-destructive">{onboardingError}</p>
+                  )}
+                  <Button type="submit" className="w-full" data-testid="button-continue-password">
+                    Continue
+                  </Button>
+                </form>
+              </>
+            )}
+
+            {onboardingStep === "invitation" && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>Enter invitation code</DialogTitle>
+                  <DialogDescription>
+                    Please enter the invitation code provided by your administrator
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleInvitationSubmit} className="space-y-4">
+                  <FormInput
+                    id="onboardInvitationCode"
+                    label="Invitation Code"
+                    value={invitationCode}
+                    onChange={(e) => {
+                      setInvitationCode(e.target.value.toUpperCase());
+                      setOnboardingError("");
+                    }}
+                    required
+                    placeholder="Enter 8-character code"
+                  />
+                  {onboardingError && (
+                    <p className="text-sm text-destructive" data-testid="text-invitation-error">
+                      {onboardingError}
+                    </p>
+                  )}
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={completeOnboardingMutation.isPending}
+                    data-testid="button-submit-invitation"
+                  >
+                    {completeOnboardingMutation.isPending ? "Verifying..." : "Complete Setup"}
+                  </Button>
+                </form>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  }
+
+  if (user?.role === "admin") {
+    return <AdminDashboard />;
+  }
+
+  return <StaffWelcomePage />;
 }

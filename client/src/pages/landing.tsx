@@ -2,8 +2,21 @@ import { Building2, Package, ShoppingCart, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useQuery } from "@tanstack/react-query";
+
+interface SystemStatus {
+  systemInitialized: boolean;
+  hasAdmin: boolean;
+  themeColor: string;
+}
 
 export default function LandingPage() {
+  const { data: status } = useQuery<SystemStatus>({
+    queryKey: ["/api/system/status"],
+  });
+
+  const hasAdmin = status?.hasAdmin ?? false;
+
   return (
     <div className="min-h-screen bg-background">
       <header className="flex items-center justify-between gap-4 px-4 md:px-6 lg:px-8 py-4 border-b">
@@ -29,9 +42,15 @@ export default function LandingPage() {
             across all your properties. Built for property management companies 
             with pre-negotiated vendor pricing.
           </p>
-          <Button size="lg" asChild data-testid="button-get-started">
-            <a href="/api/login">Get Started</a>
-          </Button>
+          {!hasAdmin ? (
+            <Button size="lg" asChild data-testid="button-get-started">
+              <a href="/api/login">Get Started</a>
+            </Button>
+          ) : (
+            <Button size="lg" asChild data-testid="button-sign-in-main">
+              <a href="/api/login">Sign In to Continue</a>
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
