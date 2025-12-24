@@ -176,12 +176,12 @@ function AuthenticatedRouter() {
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={LandingPage} />
       <Route path="/:rest*">
         <ProtectedRoute>
           <AuthenticatedRouter />
         </ProtectedRoute>
       </Route>
+      <Route path="/" component={LandingPage} />
       <Route component={NotFound} />
     </Switch>
   );
