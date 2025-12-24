@@ -11,6 +11,7 @@ import {
   Bell,
   Users,
   Settings,
+  Shield,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -46,6 +47,7 @@ const adminMenuItems: MenuItem[] = [
   { icon: BarChart3, label: "Reports", route: "/reports", adminOnly: true },
   { icon: Bell, label: "Alerts", route: "/alerts", badge: 0, adminOnly: true },
   { icon: Users, label: "Users", route: "/users", adminOnly: true },
+  { icon: Shield, label: "Permission Groups", route: "/permission-groups", adminOnly: true },
   { icon: Settings, label: "Settings", route: "/settings", adminOnly: true },
 ];
 
