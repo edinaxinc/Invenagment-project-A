@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useRoute, Redirect } from "wouter";
+import { useState, useEffect } from "react";
+import { useRoute, Redirect, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdminView } from "@/contexts/AdminViewContext";
@@ -219,9 +219,14 @@ export default function ProductsPage() {
   const { isAdminView } = useAdminView();
   const isAdmin = user?.role === "admin" && isAdminView;
   const tabs = getProductTabs(isAdmin);
+  const [location] = useLocation();
 
-  const [, params] = useRoute("/products/:tab");
+  const [match, params] = useRoute("/products/:tab");
   const activeTab = params?.tab || "";
+  
+  useEffect(() => {
+    console.log("ProductsPage - location:", location, "match:", match, "params:", params, "activeTab:", activeTab);
+  }, [location, match, params, activeTab]);
 
   const renderTabContent = () => {
     switch (activeTab) {
