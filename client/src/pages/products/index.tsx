@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Switch, Route, Redirect, Router } from "wouter";
+import { useRoute, Redirect } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdminView } from "@/contexts/AdminViewContext";
@@ -220,6 +220,28 @@ export default function ProductsPage() {
   const isAdmin = user?.role === "admin" && isAdminView;
   const tabs = getProductTabs(isAdmin);
 
+  const [, params] = useRoute("/products/:tab");
+  const activeTab = params?.tab || "";
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case "categories":
+        return isAdmin ? <CategoriesTab /> : <Redirect to="/products" />;
+      case "variants":
+        return isAdmin ? <VariantsTab /> : <Redirect to="/products" />;
+      case "vendors":
+        return isAdmin ? <VendorsTab /> : <Redirect to="/products" />;
+      case "bundles":
+        return isAdmin ? <BundlesTab /> : <Redirect to="/products" />;
+      case "requests":
+        return isAdmin ? <ProductRequestsTab /> : <Redirect to="/products" />;
+      case "request":
+        return !isAdmin ? <StaffRequestProductForm /> : <Redirect to="/products" />;
+      default:
+        return <ProductsTab />;
+    }
+  };
+
   return (
     <div className="flex flex-col h-full">
       <div className="px-6 pt-6 pb-4">
@@ -229,34 +251,7 @@ export default function ProductsPage() {
       <TabNavigation tabs={tabs} basePath="/products" isAdmin={isAdmin} />
 
       <div className="flex-1 overflow-auto p-6">
-        <Router base="/products">
-          <Switch>
-            <Route path="/categories">
-              {isAdmin ? <CategoriesTab /> : <Redirect to="/" />}
-            </Route>
-            <Route path="/variants">
-              {isAdmin ? <VariantsTab /> : <Redirect to="/" />}
-            </Route>
-            <Route path="/vendors">
-              {isAdmin ? <VendorsTab /> : <Redirect to="/" />}
-            </Route>
-            <Route path="/bundles">
-              {isAdmin ? <BundlesTab /> : <Redirect to="/" />}
-            </Route>
-            <Route path="/requests">
-              {isAdmin ? <ProductRequestsTab /> : <Redirect to="/" />}
-            </Route>
-            <Route path="/request">
-              {!isAdmin ? <StaffRequestProductForm /> : <Redirect to="/" />}
-            </Route>
-            <Route path="/">
-              <ProductsTab />
-            </Route>
-            <Route>
-              <Redirect to="/" />
-            </Route>
-          </Switch>
-        </Router>
+        {renderTabContent()}
       </div>
     </div>
   );
