@@ -1,0 +1,298 @@
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { PlaceholderContent } from "@/components/layout";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { FormInput } from "@/components/common";
+
+interface SystemStatus {
+  systemInitialized: boolean;
+  hasAdmin: boolean;
+  themeColor: string;
+}
+
+type OnboardingStep = "name" | "password" | "invitation" | "complete";
+
+export default function DashboardPage() {
+  const { user, isLoading: authLoading } = useAuth();
+  const { toast } = useToast();
+  
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>("complete");
+  const [nameForm, setNameForm] = useState({ firstName: "", lastName: "" });
+  const [passwordForm, setPasswordForm] = useState({ password: "", confirmPassword: "" });
+  const [invitationCode, setInvitationCode] = useState("");
+  const [onboardingError, setOnboardingError] = useState("");
+
+  const { data: status, isLoading: statusLoading } = useQuery<SystemStatus>({
+    queryKey: ["/api/system/status"],
+  });
+
+  const initializeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/system/initialize");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/system/status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      setOnboardingStep("complete");
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const completeNameMutation = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string }) => {
+      const res = await apiRequest("POST", "/api/users/complete-name", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const completeOnboardingMutation = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string; password: string; invitationCode: string }) => {
+      const res = await apiRequest("POST", "/api/users/complete-onboarding", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      setOnboardingStep("complete");
+    },
+    onError: (error: Error) => {
+      setOnboardingError(error.message);
+    },
+  });
+
+  useEffect(() => {
+    if (!authLoading && !statusLoading && user && status) {
+      const onboardingStatus = (user as any).onboardingStatus;
+      
+      if (onboardingStatus === "complete") {
+        setOnboardingStep("complete");
+      } else if (onboardingStatus === "requiresInitialization") {
+        if (!user.firstName || !user.lastName) {
+          setOnboardingStep("name");
+        } else {
+          initializeMutation.mutate();
+        }
+      } else if (onboardingStatus === "requiresOnboarding") {
+        if (!user.firstName || !user.lastName) {
+          setOnboardingStep("name");
+        } else {
+          setOnboardingStep("password");
+        }
+      } else {
+        setOnboardingStep("complete");
+      }
+    }
+  }, [user, status, authLoading, statusLoading]);
+
+  const handleNameSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameForm.firstName || !nameForm.lastName) {
+      setOnboardingError("Please enter both first and last name");
+      return;
+    }
+    setOnboardingError("");
+
+    const onboardingStatus = (user as any)?.onboardingStatus;
+
+    if (onboardingStatus === "requiresInitialization") {
+      completeNameMutation.mutate(nameForm, {
+        onSuccess: () => {
+          initializeMutation.mutate();
+        },
+      });
+    } else if (onboardingStatus === "requiresOnboarding") {
+      setOnboardingStep("password");
+    } else {
+      setOnboardingStep("complete");
+    }
+  };
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordForm.password !== passwordForm.confirmPassword) {
+      setOnboardingError("Passwords do not match");
+      return;
+    }
+    if (passwordForm.password.length < 8) {
+      setOnboardingError("Password must be at least 8 characters");
+      return;
+    }
+    setOnboardingError("");
+    setOnboardingStep("invitation");
+  };
+
+  const handleInvitationSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invitationCode) {
+      setOnboardingError("Please enter the invitation code");
+      return;
+    }
+    setOnboardingError("");
+    completeOnboardingMutation.mutate({
+      firstName: nameForm.firstName,
+      lastName: nameForm.lastName,
+      password: passwordForm.password,
+      invitationCode,
+    });
+  };
+
+  if (authLoading || statusLoading) {
+    return (
+      <div className="p-6">
+        <div className="space-y-4">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </div>
+    );
+  }
+
+  if (onboardingStep !== "complete") {
+    return (
+      <Dialog open={true} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
+          {onboardingStep === "name" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Welcome! Let's get started</DialogTitle>
+                <DialogDescription>
+                  Please enter your first and last name
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleNameSubmit} className="space-y-4">
+                <FormInput
+                  id="onboardFirstName"
+                  label="First Name"
+                  value={nameForm.firstName}
+                  onChange={(e) => setNameForm({ ...nameForm, firstName: e.target.value })}
+                  required
+                />
+                <FormInput
+                  id="onboardLastName"
+                  label="Last Name"
+                  value={nameForm.lastName}
+                  onChange={(e) => setNameForm({ ...nameForm, lastName: e.target.value })}
+                  required
+                />
+                {onboardingError && (
+                  <p className="text-sm text-destructive">{onboardingError}</p>
+                )}
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={completeNameMutation.isPending || initializeMutation.isPending}
+                  data-testid="button-continue-name"
+                >
+                  {completeNameMutation.isPending || initializeMutation.isPending
+                    ? "Processing..."
+                    : "Continue"}
+                </Button>
+              </form>
+            </>
+          )}
+
+          {onboardingStep === "password" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Create your password</DialogTitle>
+                <DialogDescription>
+                  Set a secure password for your account
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                <FormInput
+                  id="onboardPassword"
+                  label="Password"
+                  type="password"
+                  value={passwordForm.password}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
+                  required
+                  showPasswordToggle
+                  helperText="Minimum 8 characters"
+                />
+                <FormInput
+                  id="onboardConfirmPassword"
+                  label="Confirm Password"
+                  type="password"
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                  required
+                  showPasswordToggle
+                />
+                {onboardingError && (
+                  <p className="text-sm text-destructive">{onboardingError}</p>
+                )}
+                <Button type="submit" className="w-full" data-testid="button-continue-password">
+                  Continue
+                </Button>
+              </form>
+            </>
+          )}
+
+          {onboardingStep === "invitation" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Enter invitation code</DialogTitle>
+                <DialogDescription>
+                  Please enter the invitation code provided by your administrator
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleInvitationSubmit} className="space-y-4">
+                <FormInput
+                  id="onboardInvitationCode"
+                  label="Invitation Code"
+                  value={invitationCode}
+                  onChange={(e) => {
+                    setInvitationCode(e.target.value.toUpperCase());
+                    setOnboardingError("");
+                  }}
+                  required
+                  placeholder="Enter 8-character code"
+                />
+                {onboardingError && (
+                  <p className="text-sm text-destructive" data-testid="text-invitation-error">
+                    {onboardingError}
+                  </p>
+                )}
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={completeOnboardingMutation.isPending}
+                  data-testid="button-submit-invitation"
+                >
+                  {completeOnboardingMutation.isPending ? "Verifying..." : "Complete Setup"}
+                </Button>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return (
+    <div className="p-6">
+      <h1 className="text-2xl font-bold mb-6">Dashboard</h1>
+      <PlaceholderContent title="Dashboard" />
+    </div>
+  );
+}
