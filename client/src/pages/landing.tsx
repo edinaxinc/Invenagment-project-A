@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { useAuth } from "@/hooks/use-auth";
 
 interface SystemStatus {
   systemInitialized: boolean;
@@ -14,6 +16,7 @@ export default function LandingPage() {
   const { data: status } = useQuery<SystemStatus>({
     queryKey: ["/api/system/status"],
   });
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
 
   const hasAdmin = status?.hasAdmin ?? false;
 
@@ -26,9 +29,15 @@ export default function LandingPage() {
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <Button asChild data-testid="button-login">
-            <a href="/api/login">Sign In</a>
-          </Button>
+          {!authLoading && isAuthenticated ? (
+            <Button asChild data-testid="button-dashboard">
+              <Link href="/dashboard">Go to Dashboard</Link>
+            </Button>
+          ) : (
+            <Button asChild data-testid="button-login">
+              <a href="/api/login">Sign In</a>
+            </Button>
+          )}
         </div>
       </header>
 
@@ -42,7 +51,11 @@ export default function LandingPage() {
             across all your properties. Built for property management companies 
             with pre-negotiated vendor pricing.
           </p>
-          {!hasAdmin ? (
+          {!authLoading && isAuthenticated ? (
+            <Button size="lg" asChild data-testid="button-dashboard-main">
+              <Link href="/dashboard">Go to Dashboard</Link>
+            </Button>
+          ) : !hasAdmin ? (
             <Button size="lg" asChild data-testid="button-get-started">
               <a href="/api/login">Get Started</a>
             </Button>
