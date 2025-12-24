@@ -1,6 +1,6 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
-import { setupAuth, registerAuthRoutes, isAuthenticated, getSession } from "./replit_integrations/auth";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { storage } from "./storage";
 import {
   createUserSchema,
@@ -11,20 +11,22 @@ import {
 } from "@shared/models/auth";
 import { z } from "zod";
 
-// Middleware to check if user is admin
+// Middleware to check if user is admin (use after isAuthenticated)
 const isAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const session = await getSession(req);
-    if (!session?.user?.id) {
+    const userReq = req as any;
+    const userId = userReq.user?.claims?.sub;
+    
+    if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
     }
     
-    const user = await storage.getUserById(session.user.id);
+    const user = await storage.getUserById(userId);
     if (!user || user.role !== "admin") {
       return res.status(403).json({ message: "Admin access required" });
     }
     
-    (req as any).adminUser = user;
+    userReq.adminUser = user;
     next();
   } catch (error) {
     console.error("Admin check error:", error);
