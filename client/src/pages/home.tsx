@@ -83,17 +83,23 @@ export default function HomePage() {
   useEffect(() => {
     if (!authLoading && !statusLoading && user && status) {
       const needsName = !user.firstName || !user.lastName;
-      const isNewUser = !user.role || user.role === "staff";
+      const hasPassword = !!user.password;
       const hasAdmin = status.hasAdmin;
-      const isInitialized = status.systemInitialized;
 
+      // First user setup (no admin exists)
       if (!hasAdmin && needsName) {
         setOnboardingStep("name");
       } else if (!hasAdmin && !needsName) {
         initializeMutation.mutate();
-      } else if (hasAdmin && isNewUser && needsName) {
+      } 
+      // User was pre-created by admin (has password) - just log them in
+      else if (hasAdmin && hasPassword) {
+        setOnboardingStep("complete");
+      }
+      // New self-registered user (no password) - needs full onboarding
+      else if (hasAdmin && !hasPassword && needsName) {
         setOnboardingStep("name");
-      } else if (hasAdmin && isNewUser && !user.password && !needsName) {
+      } else if (hasAdmin && !hasPassword && !needsName) {
         setOnboardingStep("password");
       } else {
         setOnboardingStep("complete");

@@ -1,6 +1,6 @@
 import { users, type User, type UpsertUser } from "@shared/models/auth";
 import { db } from "../../db";
-import { eq } from "drizzle-orm";
+import { eq, and, isNull, or } from "drizzle-orm";
 
 // Interface for auth storage operations
 // (IMPORTANT) These user operations are mandatory for Replit Auth.
@@ -16,19 +16,64 @@ class AuthStorage implements IAuthStorage {
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
-    // Filter out undefined values to preserve existing data on re-login
-    const updateData: Record<string, any> = { updatedAt: new Date() };
-    if (userData.email !== undefined) updateData.email = userData.email;
-    if (userData.firstName !== undefined) updateData.firstName = userData.firstName;
-    if (userData.lastName !== undefined) updateData.lastName = userData.lastName;
-    if (userData.profileImageUrl !== undefined) updateData.profileImageUrl = userData.profileImageUrl;
+    const userId = userData.id as string;
+    
+    // Check if user with this Replit ID already exists
+    const [existingById] = await db.select().from(users).where(eq(users.id, userId));
+    
+    if (existingById) {
+      // User exists with Replit ID - update only non-undefined fields to preserve data
+      const updateData: Record<string, any> = { updatedAt: new Date() };
+      if (userData.email !== undefined) updateData.email = userData.email;
+      if (userData.firstName !== undefined) updateData.firstName = userData.firstName;
+      if (userData.lastName !== undefined) updateData.lastName = userData.lastName;
+      if (userData.profileImageUrl !== undefined) updateData.profileImageUrl = userData.profileImageUrl;
 
+      const [user] = await db
+        .update(users)
+        .set(updateData)
+        .where(eq(users.id, userId))
+        .returning();
+      return user;
+    }
+
+    // Check if admin pre-created a user with this email (has email and password set)
+    if (userData.email) {
+      const [preCreatedUser] = await db
+        .select()
+        .from(users)
+        .where(
+          and(
+            eq(users.email, userData.email),
+            eq(users.isDeleted, false)
+          )
+        );
+
+      if (preCreatedUser && preCreatedUser.password) {
+        // Admin pre-created this user - update their ID to the Replit ID and preserve their data
+        const [user] = await db
+          .update(users)
+          .set({
+            id: userData.id,
+            profileImageUrl: userData.profileImageUrl ?? preCreatedUser.profileImageUrl,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.email, userData.email))
+          .returning();
+        return user;
+      }
+    }
+
+    // New user - create record
     const [user] = await db
       .insert(users)
       .values(userData)
       .onConflictDoUpdate({
         target: users.id,
-        set: updateData,
+        set: {
+          email: userData.email,
+          updatedAt: new Date(),
+        },
       })
       .returning();
     return user;
