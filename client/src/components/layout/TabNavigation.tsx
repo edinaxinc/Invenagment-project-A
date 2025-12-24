@@ -1,4 +1,4 @@
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 
 interface Tab {
@@ -14,7 +14,7 @@ interface TabNavigationProps {
 }
 
 export function TabNavigation({ tabs, basePath, isAdmin = false }: TabNavigationProps) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
 
   const visibleTabs = tabs.filter((tab) => !tab.adminOnly || isAdmin);
 
@@ -30,6 +30,11 @@ export function TabNavigation({ tabs, basePath, isAdmin = false }: TabNavigation
     return location.startsWith(fullPath);
   };
 
+  const handleTabClick = (e: React.MouseEvent, fullPath: string) => {
+    e.preventDefault();
+    setLocation(fullPath);
+  };
+
   return (
     <div className="border-b" data-testid="tab-navigation">
       <nav className="flex gap-4 px-6" aria-label="Tabs">
@@ -38,12 +43,12 @@ export function TabNavigation({ tabs, basePath, isAdmin = false }: TabNavigation
           const active = isActive(tab.path);
 
           return (
-            <Link
+            <a
               key={tab.path}
               href={fullPath}
-              onClick={() => console.log("Tab clicked, navigating to:", fullPath)}
+              onClick={(e) => handleTabClick(e, fullPath)}
               className={cn(
-                "py-3 px-1 text-sm font-medium border-b-2 -mb-px transition-colors",
+                "py-3 px-1 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer",
                 active
                   ? "border-primary text-primary"
                   : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted"
@@ -51,7 +56,7 @@ export function TabNavigation({ tabs, basePath, isAdmin = false }: TabNavigation
               data-testid={`tab-${tab.label.toLowerCase().replace(/\s+/g, "-")}`}
             >
               {tab.label}
-            </Link>
+            </a>
           );
         })}
       </nav>
