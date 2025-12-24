@@ -6,7 +6,7 @@ A comprehensive procurement and inventory management system for a property manag
 
 ## Project Status
 
-**Current Phase:** Prompt 2 - Complete User/Auth System (Complete)
+**Current Phase:** Prompt 3 - Complete Navigation Layout (Complete)
 
 ### Completed Features
 
@@ -32,8 +32,23 @@ A comprehensive procurement and inventory management system for a property manag
 - Password hashing with bcryptjs
 - Soft delete for all entities
 
+#### Prompt 3 (Complete)
+- AppLayout with collapsible sidebar using Shadcn Sidebar component
+- Header with all required elements: company logo/name, search bar, cart icon, alerts bell, admin/staff toggle, dark mode toggle, profile dropdown
+- Role-based navigation: Admin sees 9 menu items, Staff sees 5 items
+- Breadcrumbs component for navigation context
+- All section pages with tab navigation:
+  - Dashboard (placeholder)
+  - Products (Catalog, Variants, Vendors, Bundles tabs)
+  - Inventory (Storage, Stock Levels, Withdrawals tabs)
+  - Orders (Requests, Pending Approval, Purchase Orders, History tabs)
+  - Properties & Units (Properties, Units tabs)
+  - Reports, Alerts, Users, Settings, Permission Groups (admin only)
+- Protected routes with role-based access control
+- AdminViewContext for admin/staff view toggle
+- Mobile responsive behavior with sidebar drawer and conditional header elements
+
 ### Upcoming Phases
-- Prompt 3: Complete navigation layout (sidebar, headers, role-based menus)
 - Prompt 4: Complete Products section (catalog, variants, vendors, bundles)
 - Prompt 5: Complete Properties & Units section
 - Prompt 6: Complete Orders section (workflow, approvals, POs)
@@ -70,19 +85,29 @@ A comprehensive procurement and inventory management system for a property manag
 /client/src
   /components
     /common       # Reusable components (ConfirmDialog, DataTable, FormInput, etc.)
+    /layout       # Layout components (AppSidebar, Header, Breadcrumbs, PlaceholderContent, TabNavigation)
     /products     # Product catalog components
     /inventory    # Inventory management components
     /orders       # Order workflow components
     /admin        # Admin-specific components
     /staff        # Staff-specific components
     /ui           # Shadcn UI primitives
-  /contexts       # React contexts (Theme, Auth, Permissions, Cart)
+  /contexts       # React contexts (Theme, Auth, AdminView, Permissions, Cart)
   /hooks          # Custom React hooks (use-auth, use-toast)
   /lib            # Utilities and query client
   /pages
     /admin        # Admin dashboard sections (Settings, Permissions, Users)
+    /products     # Products section pages
+    /inventory    # Inventory section pages
+    /orders       # Orders section pages
+    /properties   # Properties & Units pages
+    /reports      # Reports pages (admin only)
+    /alerts       # Alerts pages (admin only)
+    /users        # Users management (admin only)
+    /settings     # Settings (admin only)
+    /permission-groups  # Permission groups (admin only)
     landing.tsx   # Public landing page
-    home.tsx      # Main authenticated page with routing
+    dashboard.tsx # Main dashboard with onboarding flow
     staff-welcome.tsx # Staff welcome page
 
 /server
