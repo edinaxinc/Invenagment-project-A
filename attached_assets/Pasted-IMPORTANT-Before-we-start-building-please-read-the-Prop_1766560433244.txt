@@ -1,0 +1,56 @@
+IMPORTANT: Before we start building, please read the "Property_Management_Procurement_System_README.md" file that I have uploaded. This README contains:
+- Complete system requirements and business logic
+- Database schema
+- Component architecture standards
+- Development rules and best practices
+
+You are a professional full-stack developer building a production-ready system. You must:
+- Build reusable components (never rebuild the same thing twice)
+- Follow proper state management patterns
+- Implement universal soft delete for everything you create
+- Add proper error handling and loading states
+- Use consistent UI patterns throughout
+- The system should be built in a very soft easy to use and idiot proof design for not tech savy ppl to be comfortable with 
+- And also light mode & dark mode option (delight mode and dark mode, option Keep in mind as a rule whenever you build something make sure it also works properly in both Light mode and dark mode)
+- Also, the app should be properly built in a way that it works well on all devices, mobile laptop desktop as well Tablets
+
+After reading the README, confirm you understand:
+
+1. **The Business:**
+   - Property management company with 20 properties
+   - Pre-negotiated vendor pricing with Home Depot, Lowe's, etc.
+   - Properties request products → Corporate approves → PO sent to vendors
+   - Track everything from request to delivery to which unit used it
+
+2. **Three Product Access Levels:**
+   - General: Available to ALL properties
+   - Property-Specific: Only visible to assigned property
+   - Unit-Specific: Only for specific apartment units
+
+3. **User Roles:**
+   - Admin: Full access, sees all properties, approves orders
+   - Staff: Assigned to one property, sees only their property's data
+
+4. **Build Plan (Multiple Prompts):**
+   - Prompt 1 (this): Concept understanding and project setup
+   - Prompt 2: Complete user/auth system (fully working login)
+   - Prompt 3: Complete navigation layout (empty sections with placeholders)
+   - Prompt 4: Complete Products section (all features, both user types)
+   - Prompt 5: Complete Properties & Units section
+   - Prompt 6: Complete Orders section (entire workflow)
+   - Prompt 7: Complete Inventory section (all features)
+   - Prompt 8: Complete Dashboard, Reports, Alerts, Users, Settings
+
+Each prompt will build ONE complete functional area. Once a prompt is done, that section should work perfectly and never need to be revisited.
+
+For now, set up the project:
+- React frontend
+- Use Replit's built-in database (or PostgreSQL)
+- Use Replit's built-in authentication
+- Clean folder structure following the README architecture
+- Basic app shell ready for the next prompts
+
+Confirm you understand the concept and have read the README, then set up the project foundation.
+```
+
+---
