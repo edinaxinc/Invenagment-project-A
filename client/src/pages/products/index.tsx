@@ -232,28 +232,28 @@ export default function ProductsPage() {
         <Router base="/products">
           <Switch>
             <Route path="/categories">
-              {isAdmin ? <CategoriesTab /> : <Redirect to="/products" />}
+              {isAdmin ? <CategoriesTab /> : <Redirect to="/" />}
             </Route>
             <Route path="/variants">
-              {isAdmin ? <VariantsTab /> : <Redirect to="/products" />}
+              {isAdmin ? <VariantsTab /> : <Redirect to="/" />}
             </Route>
             <Route path="/vendors">
-              {isAdmin ? <VendorsTab /> : <Redirect to="/products" />}
+              {isAdmin ? <VendorsTab /> : <Redirect to="/" />}
             </Route>
             <Route path="/bundles">
-              {isAdmin ? <BundlesTab /> : <Redirect to="/products" />}
+              {isAdmin ? <BundlesTab /> : <Redirect to="/" />}
             </Route>
             <Route path="/requests">
-              {isAdmin ? <ProductRequestsTab /> : <Redirect to="/products" />}
+              {isAdmin ? <ProductRequestsTab /> : <Redirect to="/" />}
             </Route>
             <Route path="/request">
-              {!isAdmin ? <StaffRequestProductForm /> : <Redirect to="/products" />}
+              {!isAdmin ? <StaffRequestProductForm /> : <Redirect to="/" />}
             </Route>
             <Route path="/">
               <ProductsTab />
             </Route>
             <Route>
-              <Redirect to="/products" />
+              <Redirect to="/" />
             </Route>
           </Switch>
         </Router>
