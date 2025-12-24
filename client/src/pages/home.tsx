@@ -83,8 +83,10 @@ export default function HomePage() {
   useEffect(() => {
     if (!authLoading && !statusLoading && user && status) {
       const needsName = !user.firstName || !user.lastName;
-      const hasPassword = !!user.password;
+      const hasPassword = !!(user as any).hasPassword;
       const hasAdmin = status.hasAdmin;
+      const isAdmin = user.role === "admin";
+      const isPreCreatedStaff = hasPassword && user.role === "staff";
 
       // First user setup (no admin exists)
       if (!hasAdmin && needsName) {
@@ -92,14 +94,20 @@ export default function HomePage() {
       } else if (!hasAdmin && !needsName) {
         initializeMutation.mutate();
       } 
+      // Admin user - if needs name, show name form, otherwise complete
+      else if (isAdmin && needsName) {
+        setOnboardingStep("name");
+      } else if (isAdmin) {
+        setOnboardingStep("complete");
+      }
       // User was pre-created by admin (has password) - just log them in
-      else if (hasAdmin && hasPassword) {
+      else if (isPreCreatedStaff) {
         setOnboardingStep("complete");
       }
       // New self-registered user (no password) - needs full onboarding
-      else if (hasAdmin && !hasPassword && needsName) {
+      else if (!hasPassword && needsName) {
         setOnboardingStep("name");
-      } else if (hasAdmin && !hasPassword && !needsName) {
+      } else if (!hasPassword && !needsName) {
         setOnboardingStep("password");
       } else {
         setOnboardingStep("complete");
@@ -115,13 +123,24 @@ export default function HomePage() {
     }
     setOnboardingError("");
 
+    const isAdmin = user?.role === "admin";
+
     if (!status?.hasAdmin) {
+      // First user - save name and initialize as admin
       completeNameMutation.mutate(nameForm, {
         onSuccess: () => {
           initializeMutation.mutate();
         },
       });
+    } else if (isAdmin) {
+      // Existing admin just needs to save their name
+      completeNameMutation.mutate(nameForm, {
+        onSuccess: () => {
+          setOnboardingStep("complete");
+        },
+      });
     } else {
+      // New staff user - needs password and invitation code
       setOnboardingStep("password");
     }
   };

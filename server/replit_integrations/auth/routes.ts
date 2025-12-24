@@ -9,7 +9,17 @@ export function registerAuthRoutes(app: Express): void {
     try {
       const userId = req.user.claims.sub;
       const user = await authStorage.getUser(userId);
-      res.json(user);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Return user data with hasPassword flag (never send actual password to client)
+      const { password, ...safeUser } = user;
+      res.json({
+        ...safeUser,
+        hasPassword: !!password,
+      });
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ message: "Failed to fetch user" });
