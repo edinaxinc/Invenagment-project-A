@@ -41,6 +41,7 @@ export function TabNavigation({ tabs, basePath, isAdmin = false }: TabNavigation
             <Link
               key={tab.path}
               href={fullPath}
+              onClick={() => console.log("Tab clicked, navigating to:", fullPath)}
               className={cn(
                 "py-3 px-1 text-sm font-medium border-b-2 -mb-px transition-colors",
                 active
