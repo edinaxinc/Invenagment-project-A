@@ -6,9 +6,11 @@ A comprehensive procurement and inventory management system for a property manag
 
 ## Project Status
 
-**Current Phase:** Prompt 1 - Project Foundation Setup (Complete)
+**Current Phase:** Prompt 2 - Complete User/Auth System (Complete)
 
 ### Completed Features
+
+#### Prompt 1 (Complete)
 - React frontend with Tailwind CSS and Shadcn UI
 - PostgreSQL database with Drizzle ORM
 - Replit Auth integration (Google, GitHub, X, Apple, email/password)
@@ -16,8 +18,21 @@ A comprehensive procurement and inventory management system for a property manag
 - Component folder structure following README architecture
 - Basic landing and home pages
 
+#### Prompt 2 (Complete)
+- Extended database schema: system_settings, permission_groups, enhanced users table
+- System initialization with invitation codes for staff
+- First user automatically becomes admin
+- Complete backend API: auth flow, settings, users, permission groups CRUD
+- Reusable components: ConfirmDialog, DataTable, FormInput, ColorPicker, MultiSelect, FileUpload
+- Admin Dashboard with 3 sections: Settings, Permission Groups, Users
+- Users section with Assigned/Unassigned tabs
+- Staff welcome page with "system being set up" message
+- Onboarding flow: name → password → invitation code verification
+- Dynamic theme color system from database settings
+- Password hashing with bcryptjs
+- Soft delete for all entities
+
 ### Upcoming Phases
-- Prompt 2: Complete user/auth system (roles, permissions, property assignment)
 - Prompt 3: Complete navigation layout (sidebar, headers, role-based menus)
 - Prompt 4: Complete Products section (catalog, variants, vendors, bundles)
 - Prompt 5: Complete Properties & Units section
@@ -43,12 +58,18 @@ A comprehensive procurement and inventory management system for a property manag
 2. **Property-Specific**: Only visible to designated properties
 3. **Unit-Specific**: For unique apartment layouts
 
+### Invitation Code System
+- Auto-generated 8-character alphanumeric code
+- Required for new staff to complete registration
+- Admin can regenerate code at any time
+- Displayed in Users section of admin dashboard
+
 ## Project Architecture
 
 ```
 /client/src
   /components
-    /common       # Reusable UI components (ProductCard, SearchWindow, etc.)
+    /common       # Reusable components (ConfirmDialog, DataTable, FormInput, etc.)
     /products     # Product catalog components
     /inventory    # Inventory management components
     /orders       # Order workflow components
@@ -56,19 +77,24 @@ A comprehensive procurement and inventory management system for a property manag
     /staff        # Staff-specific components
     /ui           # Shadcn UI primitives
   /contexts       # React contexts (Theme, Auth, Permissions, Cart)
-  /hooks          # Custom React hooks
+  /hooks          # Custom React hooks (use-auth, use-toast)
   /lib            # Utilities and query client
-  /pages          # Route pages
+  /pages
+    /admin        # Admin dashboard sections (Settings, Permissions, Users)
+    landing.tsx   # Public landing page
+    home.tsx      # Main authenticated page with routing
+    staff-welcome.tsx # Staff welcome page
 
 /server
   /replit_integrations/auth  # Replit Auth module (DO NOT MODIFY)
   db.ts           # Database connection
   routes.ts       # API routes
-  storage.ts      # Storage interface
+  storage.ts      # Storage interface with CRUD operations
   index.ts        # Express server
 
 /shared
-  /models         # Drizzle schemas
+  /models
+    auth.ts       # User, PermissionGroup, SystemSettings schemas
   schema.ts       # Main schema exports
 ```
 
@@ -76,7 +102,7 @@ A comprehensive procurement and inventory management system for a property manag
 
 - **Design System**: Material Design with Enterprise Dashboard principles
 - **Font**: Inter (primary)
-- **Theme**: Light/Dark mode toggle
+- **Theme**: Light/Dark mode toggle with dynamic primary color from database
 - **Responsive**: Mobile, tablet, desktop, laptop optimized
 - **Accessibility**: Non-tech-savvy user friendly, idiot-proof design
 
@@ -85,8 +111,37 @@ A comprehensive procurement and inventory management system for a property manag
 - **Frontend**: React, TypeScript, Tailwind CSS, Shadcn UI, Wouter, TanStack Query
 - **Backend**: Express.js, TypeScript
 - **Database**: PostgreSQL with Drizzle ORM
-- **Auth**: Replit OpenID Connect
+- **Auth**: Replit OpenID Connect + bcryptjs password hashing
 - **Session**: PostgreSQL-backed sessions
+
+## API Endpoints
+
+### Auth & System
+- `GET /api/auth/user` - Get current authenticated user
+- `GET /api/system/status` - Get system initialization status
+- `POST /api/system/initialize` - Initialize system (first user becomes admin)
+
+### Settings
+- `GET /api/settings` - Get system settings (admin only)
+- `PATCH /api/settings` - Update system settings (admin only)
+- `POST /api/settings/regenerate-code` - Regenerate invitation code (admin only)
+
+### Users
+- `GET /api/users/assigned` - Get users with assigned properties
+- `GET /api/users/unassigned` - Get users without assigned properties
+- `POST /api/users` - Create new user (admin only)
+- `PATCH /api/users/:id` - Update user (admin only)
+- `DELETE /api/users/:id` - Soft delete user (admin only)
+- `POST /api/users/:id/reset-password` - Reset user password (admin only)
+- `POST /api/users/:id/assign-properties` - Assign properties to user (admin only)
+- `POST /api/users/complete-name` - Complete user name during onboarding
+- `POST /api/users/complete-onboarding` - Complete staff onboarding with invitation code
+
+### Permission Groups
+- `GET /api/permission-groups` - Get all permission groups
+- `POST /api/permission-groups` - Create permission group (admin only)
+- `PATCH /api/permission-groups/:id` - Update permission group (admin only)
+- `DELETE /api/permission-groups/:id` - Soft delete permission group (admin only)
 
 ## Development Commands
 
@@ -102,3 +157,7 @@ npm run build     # Build for production
 - Never modify files in `/server/replit_integrations/auth`
 - Follow the component reuse pattern - never rebuild similar elements
 - All interactive elements need `data-testid` attributes
+- Permission groups created but permissions are placeholders until features are built
+- Properties assignment UI prepared but disabled until Properties & Units section
+- First user to sign up automatically becomes admin
+- Invitation code required for all subsequent staff users
