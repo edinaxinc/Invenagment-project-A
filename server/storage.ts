@@ -1,4 +1,4 @@
-import { eq, and, sql, isNull, or, not, arrayContains } from "drizzle-orm";
+import { eq, and, sql, isNull, or, not, like, desc, asc, inArray } from "drizzle-orm";
 import { db } from "./db";
 import {
   users,
@@ -12,6 +12,41 @@ import {
   type CreateUser,
   type UpdateUser,
 } from "@shared/models/auth";
+import {
+  categories,
+  variantTypes,
+  variantValues,
+  vendors,
+  products,
+  productVariants,
+  bundles,
+  productRequests,
+  type Category,
+  type InsertCategory,
+  type UpdateCategory,
+  type VariantType,
+  type InsertVariantType,
+  type UpdateVariantType,
+  type VariantValue,
+  type InsertVariantValue,
+  type UpdateVariantValue,
+  type Vendor,
+  type InsertVendor,
+  type UpdateVendor,
+  type Product,
+  type InsertProduct,
+  type UpdateProduct,
+  type ProductVariant,
+  type InsertProductVariant,
+  type UpdateProductVariant,
+  type Bundle,
+  type InsertBundle,
+  type UpdateBundle,
+  type ProductRequest,
+  type InsertProductRequest,
+  type ProductWithRelations,
+  type ProductRequestWithUser,
+} from "@shared/models/products";
 import crypto from "crypto";
 
 function generateInvitationCode(): string {
@@ -63,6 +98,76 @@ export interface IStorage {
   updatePermissionGroup(id: number, data: UpdatePermissionGroup): Promise<PermissionGroup>;
   deletePermissionGroup(id: number): Promise<void>;
   getPermissionGroupUsersCount(id: number): Promise<number>;
+
+  // Categories
+  getCategories(search?: string): Promise<Category[]>;
+  getCategoryById(id: number): Promise<Category | undefined>;
+  createCategory(data: InsertCategory): Promise<Category>;
+  updateCategory(id: number, data: UpdateCategory): Promise<Category>;
+  deleteCategory(id: number): Promise<void>;
+  deleteCategoriesBulk(ids: number[]): Promise<void>;
+
+  // Variant Types
+  getVariantTypes(): Promise<VariantType[]>;
+  getVariantTypeById(id: number): Promise<VariantType | undefined>;
+  createVariantType(data: InsertVariantType): Promise<VariantType>;
+  updateVariantType(id: number, data: UpdateVariantType): Promise<VariantType>;
+  deleteVariantType(id: number): Promise<void>;
+
+  // Variant Values
+  getVariantValuesByTypeId(typeId: number): Promise<VariantValue[]>;
+  getVariantValueById(id: number): Promise<VariantValue | undefined>;
+  createVariantValue(data: InsertVariantValue): Promise<VariantValue>;
+  updateVariantValue(id: number, data: UpdateVariantValue): Promise<VariantValue>;
+  deleteVariantValue(id: number): Promise<void>;
+
+  // Vendors
+  getVendors(search?: string): Promise<Vendor[]>;
+  getVendorById(id: number): Promise<Vendor | undefined>;
+  createVendor(data: InsertVendor): Promise<Vendor>;
+  updateVendor(id: number, data: UpdateVendor): Promise<Vendor>;
+  deleteVendor(id: number): Promise<void>;
+
+  // Products
+  getProducts(filters?: ProductFilters): Promise<ProductWithRelations[]>;
+  getProductById(id: number): Promise<ProductWithRelations | undefined>;
+  createProduct(data: InsertProduct): Promise<Product>;
+  updateProduct(id: number, data: UpdateProduct): Promise<Product>;
+  deleteProduct(id: number): Promise<void>;
+
+  // Product Variants
+  getProductVariants(productId: number): Promise<ProductVariant[]>;
+  getProductVariantById(id: number): Promise<ProductVariant | undefined>;
+  getProductVariantBySku(sku: string): Promise<ProductVariant | undefined>;
+  createProductVariant(data: InsertProductVariant): Promise<ProductVariant>;
+  updateProductVariant(id: number, data: UpdateProductVariant): Promise<ProductVariant>;
+  deleteProductVariant(id: number): Promise<void>;
+  createProductVariantsBulk(variants: InsertProductVariant[]): Promise<ProductVariant[]>;
+
+  // Bundles
+  getBundles(search?: string): Promise<Bundle[]>;
+  getBundleById(id: number): Promise<Bundle | undefined>;
+  createBundle(data: InsertBundle): Promise<Bundle>;
+  updateBundle(id: number, data: UpdateBundle): Promise<Bundle>;
+  deleteBundle(id: number): Promise<void>;
+
+  // Product Requests
+  getProductRequests(filters?: { status?: string; propertyId?: number; userId?: string }): Promise<ProductRequestWithUser[]>;
+  getProductRequestById(id: number): Promise<ProductRequestWithUser | undefined>;
+  createProductRequest(data: InsertProductRequest): Promise<ProductRequest>;
+  approveProductRequest(id: number, productId: number): Promise<ProductRequest>;
+  rejectProductRequest(id: number, reason?: string): Promise<ProductRequest>;
+  getUserProductRequests(userId: string): Promise<ProductRequest[]>;
+}
+
+export interface ProductFilters {
+  search?: string;
+  categoryId?: number;
+  vendorId?: number;
+  accessType?: string;
+  propertyIds?: number[];
+  hasVariants?: boolean;
+  isBundle?: boolean;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -327,6 +432,505 @@ export class DatabaseStorage implements IStorage {
         and(eq(users.permissionGroupId, id), eq(users.isDeleted, false))
       );
     return result[0]?.count ?? 0;
+  }
+
+  // Categories
+  async getCategories(search?: string): Promise<Category[]> {
+    const conditions = [eq(categories.isDeleted, false)];
+    if (search) {
+      conditions.push(like(categories.name, `%${search}%`));
+    }
+    return db.select().from(categories).where(and(...conditions)).orderBy(asc(categories.name));
+  }
+
+  async getCategoryById(id: number): Promise<Category | undefined> {
+    const [category] = await db
+      .select()
+      .from(categories)
+      .where(and(eq(categories.id, id), eq(categories.isDeleted, false)));
+    return category;
+  }
+
+  async createCategory(data: InsertCategory): Promise<Category> {
+    const [category] = await db.insert(categories).values(data).returning();
+    return category;
+  }
+
+  async updateCategory(id: number, data: UpdateCategory): Promise<Category> {
+    const [category] = await db
+      .update(categories)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(categories.id, id))
+      .returning();
+    return category;
+  }
+
+  async deleteCategory(id: number): Promise<void> {
+    await db
+      .update(categories)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(categories.id, id));
+    // Remove category from products
+    await db
+      .update(products)
+      .set({ categoryId: null, updatedAt: new Date() })
+      .where(eq(products.categoryId, id));
+  }
+
+  async deleteCategoriesBulk(ids: number[]): Promise<void> {
+    await db
+      .update(categories)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(inArray(categories.id, ids));
+    await db
+      .update(products)
+      .set({ categoryId: null, updatedAt: new Date() })
+      .where(inArray(products.categoryId, ids));
+  }
+
+  // Variant Types
+  async getVariantTypes(): Promise<VariantType[]> {
+    return db
+      .select()
+      .from(variantTypes)
+      .where(eq(variantTypes.isDeleted, false))
+      .orderBy(asc(variantTypes.name));
+  }
+
+  async getVariantTypeById(id: number): Promise<VariantType | undefined> {
+    const [type] = await db
+      .select()
+      .from(variantTypes)
+      .where(and(eq(variantTypes.id, id), eq(variantTypes.isDeleted, false)));
+    return type;
+  }
+
+  async createVariantType(data: InsertVariantType): Promise<VariantType> {
+    const [type] = await db.insert(variantTypes).values(data).returning();
+    return type;
+  }
+
+  async updateVariantType(id: number, data: UpdateVariantType): Promise<VariantType> {
+    const [type] = await db
+      .update(variantTypes)
+      .set(data)
+      .where(eq(variantTypes.id, id))
+      .returning();
+    return type;
+  }
+
+  async deleteVariantType(id: number): Promise<void> {
+    await db
+      .update(variantTypes)
+      .set({ isDeleted: true })
+      .where(eq(variantTypes.id, id));
+    // Also soft-delete associated values
+    await db
+      .update(variantValues)
+      .set({ isDeleted: true })
+      .where(eq(variantValues.variantTypeId, id));
+  }
+
+  // Variant Values
+  async getVariantValuesByTypeId(typeId: number): Promise<VariantValue[]> {
+    return db
+      .select()
+      .from(variantValues)
+      .where(and(eq(variantValues.variantTypeId, typeId), eq(variantValues.isDeleted, false)))
+      .orderBy(asc(variantValues.name));
+  }
+
+  async getVariantValueById(id: number): Promise<VariantValue | undefined> {
+    const [value] = await db
+      .select()
+      .from(variantValues)
+      .where(and(eq(variantValues.id, id), eq(variantValues.isDeleted, false)));
+    return value;
+  }
+
+  async createVariantValue(data: InsertVariantValue): Promise<VariantValue> {
+    const [value] = await db.insert(variantValues).values(data).returning();
+    return value;
+  }
+
+  async updateVariantValue(id: number, data: UpdateVariantValue): Promise<VariantValue> {
+    const [value] = await db
+      .update(variantValues)
+      .set(data)
+      .where(eq(variantValues.id, id))
+      .returning();
+    return value;
+  }
+
+  async deleteVariantValue(id: number): Promise<void> {
+    await db
+      .update(variantValues)
+      .set({ isDeleted: true })
+      .where(eq(variantValues.id, id));
+  }
+
+  // Vendors
+  async getVendors(search?: string): Promise<Vendor[]> {
+    const conditions = [eq(vendors.isDeleted, false)];
+    if (search) {
+      conditions.push(like(vendors.name, `%${search}%`));
+    }
+    return db.select().from(vendors).where(and(...conditions)).orderBy(asc(vendors.name));
+  }
+
+  async getVendorById(id: number): Promise<Vendor | undefined> {
+    const [vendor] = await db
+      .select()
+      .from(vendors)
+      .where(and(eq(vendors.id, id), eq(vendors.isDeleted, false)));
+    return vendor;
+  }
+
+  async createVendor(data: InsertVendor): Promise<Vendor> {
+    const [vendor] = await db.insert(vendors).values(data).returning();
+    return vendor;
+  }
+
+  async updateVendor(id: number, data: UpdateVendor): Promise<Vendor> {
+    const [vendor] = await db
+      .update(vendors)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(vendors.id, id))
+      .returning();
+    return vendor;
+  }
+
+  async deleteVendor(id: number): Promise<void> {
+    await db
+      .update(vendors)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(vendors.id, id));
+  }
+
+  // Products
+  async getProducts(filters?: ProductFilters): Promise<ProductWithRelations[]> {
+    const conditions = [eq(products.isDeleted, false)];
+
+    if (filters?.search) {
+      conditions.push(
+        or(
+          like(products.name, `%${filters.search}%`),
+          like(products.description, `%${filters.search}%`)
+        )!
+      );
+    }
+    if (filters?.categoryId) {
+      conditions.push(eq(products.categoryId, filters.categoryId));
+    }
+    if (filters?.vendorId) {
+      conditions.push(eq(products.vendorId, filters.vendorId));
+    }
+    if (filters?.accessType) {
+      conditions.push(eq(products.accessType, filters.accessType));
+    }
+    if (filters?.hasVariants !== undefined) {
+      conditions.push(eq(products.hasVariants, filters.hasVariants));
+    }
+    if (filters?.isBundle !== undefined) {
+      conditions.push(eq(products.isBundle, filters.isBundle));
+    }
+
+    const productList = await db
+      .select()
+      .from(products)
+      .where(and(...conditions))
+      .orderBy(desc(products.createdAt));
+
+    // Fetch related data
+    const result: ProductWithRelations[] = [];
+    for (const product of productList) {
+      const [category] = product.categoryId
+        ? await db.select().from(categories).where(eq(categories.id, product.categoryId))
+        : [null];
+      const [vendor] = await db.select().from(vendors).where(eq(vendors.id, product.vendorId));
+      const variants = await db
+        .select()
+        .from(productVariants)
+        .where(and(eq(productVariants.productId, product.id), eq(productVariants.isDeleted, false)));
+
+      result.push({
+        ...product,
+        category: category || null,
+        vendor,
+        variants,
+      });
+    }
+
+    return result;
+  }
+
+  async getProductById(id: number): Promise<ProductWithRelations | undefined> {
+    const [product] = await db
+      .select()
+      .from(products)
+      .where(and(eq(products.id, id), eq(products.isDeleted, false)));
+
+    if (!product) return undefined;
+
+    const [category] = product.categoryId
+      ? await db.select().from(categories).where(eq(categories.id, product.categoryId))
+      : [null];
+    const [vendor] = await db.select().from(vendors).where(eq(vendors.id, product.vendorId));
+    const variants = await db
+      .select()
+      .from(productVariants)
+      .where(and(eq(productVariants.productId, id), eq(productVariants.isDeleted, false)));
+
+    let alternateProduct = null;
+    if (product.alternateProductId) {
+      const [alt] = await db.select().from(products).where(eq(products.id, product.alternateProductId));
+      alternateProduct = alt || null;
+    }
+
+    return {
+      ...product,
+      category: category || null,
+      vendor,
+      variants,
+      alternateProduct,
+    };
+  }
+
+  async createProduct(data: InsertProduct): Promise<Product> {
+    const [product] = await db.insert(products).values(data).returning();
+    // Update vendor product count
+    await db
+      .update(vendors)
+      .set({ productCount: sql`${vendors.productCount} + 1` })
+      .where(eq(vendors.id, product.vendorId));
+    // Update category product count if applicable
+    if (product.categoryId) {
+      await db
+        .update(categories)
+        .set({ productCount: sql`${categories.productCount} + 1` })
+        .where(eq(categories.id, product.categoryId));
+    }
+    return product;
+  }
+
+  async updateProduct(id: number, data: UpdateProduct): Promise<Product> {
+    const [existing] = await db.select().from(products).where(eq(products.id, id));
+    const [product] = await db
+      .update(products)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(products.id, id))
+      .returning();
+
+    // Update counts if category or vendor changed
+    if (data.categoryId !== undefined && existing.categoryId !== data.categoryId) {
+      if (existing.categoryId) {
+        await db
+          .update(categories)
+          .set({ productCount: sql`GREATEST(0, ${categories.productCount} - 1)` })
+          .where(eq(categories.id, existing.categoryId));
+      }
+      if (data.categoryId) {
+        await db
+          .update(categories)
+          .set({ productCount: sql`${categories.productCount} + 1` })
+          .where(eq(categories.id, data.categoryId));
+      }
+    }
+
+    return product;
+  }
+
+  async deleteProduct(id: number): Promise<void> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    if (product) {
+      await db
+        .update(products)
+        .set({ isDeleted: true, updatedAt: new Date() })
+        .where(eq(products.id, id));
+      // Update counts
+      await db
+        .update(vendors)
+        .set({ productCount: sql`GREATEST(0, ${vendors.productCount} - 1)` })
+        .where(eq(vendors.id, product.vendorId));
+      if (product.categoryId) {
+        await db
+          .update(categories)
+          .set({ productCount: sql`GREATEST(0, ${categories.productCount} - 1)` })
+          .where(eq(categories.id, product.categoryId));
+      }
+    }
+  }
+
+  // Product Variants
+  async getProductVariants(productId: number): Promise<ProductVariant[]> {
+    return db
+      .select()
+      .from(productVariants)
+      .where(and(eq(productVariants.productId, productId), eq(productVariants.isDeleted, false)));
+  }
+
+  async getProductVariantById(id: number): Promise<ProductVariant | undefined> {
+    const [variant] = await db
+      .select()
+      .from(productVariants)
+      .where(and(eq(productVariants.id, id), eq(productVariants.isDeleted, false)));
+    return variant;
+  }
+
+  async getProductVariantBySku(sku: string): Promise<ProductVariant | undefined> {
+    const [variant] = await db
+      .select()
+      .from(productVariants)
+      .where(and(eq(productVariants.sku, sku), eq(productVariants.isDeleted, false)));
+    return variant;
+  }
+
+  async createProductVariant(data: InsertProductVariant): Promise<ProductVariant> {
+    const [variant] = await db.insert(productVariants).values(data).returning();
+    return variant;
+  }
+
+  async updateProductVariant(id: number, data: UpdateProductVariant): Promise<ProductVariant> {
+    const [variant] = await db
+      .update(productVariants)
+      .set(data)
+      .where(eq(productVariants.id, id))
+      .returning();
+    return variant;
+  }
+
+  async deleteProductVariant(id: number): Promise<void> {
+    await db
+      .update(productVariants)
+      .set({ isDeleted: true })
+      .where(eq(productVariants.id, id));
+  }
+
+  async createProductVariantsBulk(variants: InsertProductVariant[]): Promise<ProductVariant[]> {
+    if (variants.length === 0) return [];
+    return db.insert(productVariants).values(variants).returning();
+  }
+
+  // Bundles
+  async getBundles(search?: string): Promise<Bundle[]> {
+    const conditions = [eq(bundles.isDeleted, false)];
+    if (search) {
+      conditions.push(like(bundles.name, `%${search}%`));
+    }
+    return db.select().from(bundles).where(and(...conditions)).orderBy(desc(bundles.createdAt));
+  }
+
+  async getBundleById(id: number): Promise<Bundle | undefined> {
+    const [bundle] = await db
+      .select()
+      .from(bundles)
+      .where(and(eq(bundles.id, id), eq(bundles.isDeleted, false)));
+    return bundle;
+  }
+
+  async createBundle(data: InsertBundle): Promise<Bundle> {
+    const [bundle] = await db.insert(bundles).values(data).returning();
+    return bundle;
+  }
+
+  async updateBundle(id: number, data: UpdateBundle): Promise<Bundle> {
+    const [bundle] = await db
+      .update(bundles)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(bundles.id, id))
+      .returning();
+    return bundle;
+  }
+
+  async deleteBundle(id: number): Promise<void> {
+    await db
+      .update(bundles)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(bundles.id, id));
+  }
+
+  // Product Requests
+  async getProductRequests(filters?: { status?: string; propertyId?: number; userId?: string }): Promise<ProductRequestWithUser[]> {
+    const conditions = [sql`1=1`];
+    if (filters?.status) {
+      conditions.push(eq(productRequests.status, filters.status));
+    }
+    if (filters?.propertyId) {
+      conditions.push(eq(productRequests.propertyId, filters.propertyId));
+    }
+    if (filters?.userId) {
+      conditions.push(eq(productRequests.requestedByUserId, filters.userId));
+    }
+
+    const requests = await db
+      .select()
+      .from(productRequests)
+      .where(and(...conditions))
+      .orderBy(desc(productRequests.createdAt));
+
+    const result: ProductRequestWithUser[] = [];
+    for (const request of requests) {
+      const [user] = await db
+        .select({ firstName: users.firstName, lastName: users.lastName, email: users.email })
+        .from(users)
+        .where(eq(users.id, request.requestedByUserId));
+      result.push({
+        ...request,
+        requestedBy: user || { firstName: null, lastName: null, email: null },
+      });
+    }
+
+    return result;
+  }
+
+  async getProductRequestById(id: number): Promise<ProductRequestWithUser | undefined> {
+    const [request] = await db
+      .select()
+      .from(productRequests)
+      .where(eq(productRequests.id, id));
+
+    if (!request) return undefined;
+
+    const [user] = await db
+      .select({ firstName: users.firstName, lastName: users.lastName, email: users.email })
+      .from(users)
+      .where(eq(users.id, request.requestedByUserId));
+
+    return {
+      ...request,
+      requestedBy: user || { firstName: null, lastName: null, email: null },
+    };
+  }
+
+  async createProductRequest(data: InsertProductRequest): Promise<ProductRequest> {
+    const [request] = await db.insert(productRequests).values(data).returning();
+    return request;
+  }
+
+  async approveProductRequest(id: number, productId: number): Promise<ProductRequest> {
+    const [request] = await db
+      .update(productRequests)
+      .set({ status: "approved", approvedProductId: productId, updatedAt: new Date() })
+      .where(eq(productRequests.id, id))
+      .returning();
+    return request;
+  }
+
+  async rejectProductRequest(id: number, reason?: string): Promise<ProductRequest> {
+    const [request] = await db
+      .update(productRequests)
+      .set({ status: "rejected", rejectionReason: reason, updatedAt: new Date() })
+      .where(eq(productRequests.id, id))
+      .returning();
+    return request;
+  }
+
+  async getUserProductRequests(userId: string): Promise<ProductRequest[]> {
+    return db
+      .select()
+      .from(productRequests)
+      .where(eq(productRequests.requestedByUserId, userId))
+      .orderBy(desc(productRequests.createdAt));
   }
 }
 
