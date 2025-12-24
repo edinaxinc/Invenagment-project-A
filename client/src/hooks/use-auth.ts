@@ -1,20 +1,32 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { User } from "@shared/models/auth";
 
-async function fetchUser(): Promise<User | null> {
+interface AuthResponse {
+  user: User | null;
+  isDeactivated: boolean;
+  deactivatedMessage?: string;
+}
+
+async function fetchUser(): Promise<AuthResponse> {
   const response = await fetch("/api/auth/user", {
     credentials: "include",
   });
 
   if (response.status === 401) {
-    return null;
+    return { user: null, isDeactivated: false };
+  }
+
+  if (response.status === 403) {
+    const data = await response.json();
+    return { user: null, isDeactivated: true, deactivatedMessage: data.message };
   }
 
   if (!response.ok) {
     throw new Error(`${response.status}: ${response.statusText}`);
   }
 
-  return response.json();
+  const user = await response.json();
+  return { user, isDeactivated: false };
 }
 
 async function logout(): Promise<void> {
@@ -23,7 +35,7 @@ async function logout(): Promise<void> {
 
 export function useAuth() {
   const queryClient = useQueryClient();
-  const { data: user, isLoading } = useQuery<User | null>({
+  const { data, isLoading } = useQuery<AuthResponse>({
     queryKey: ["/api/auth/user"],
     queryFn: fetchUser,
     retry: false,
@@ -33,14 +45,16 @@ export function useAuth() {
   const logoutMutation = useMutation({
     mutationFn: logout,
     onSuccess: () => {
-      queryClient.setQueryData(["/api/auth/user"], null);
+      queryClient.setQueryData(["/api/auth/user"], { user: null, isDeactivated: false });
     },
   });
 
   return {
-    user,
+    user: data?.user ?? null,
     isLoading,
-    isAuthenticated: !!user,
+    isAuthenticated: !!data?.user,
+    isDeactivated: data?.isDeactivated ?? false,
+    deactivatedMessage: data?.deactivatedMessage,
     logout: logoutMutation.mutate,
     isLoggingOut: logoutMutation.isPending,
   };

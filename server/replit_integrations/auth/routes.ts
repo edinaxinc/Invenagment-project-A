@@ -18,6 +18,11 @@ export function registerAuthRoutes(app: Express): void {
         return res.status(404).json({ message: "User not found" });
       }
       
+      // Check if user is deleted - they should not have access
+      if (user.isDeleted) {
+        return res.status(403).json({ message: "Your account has been deactivated. Please contact an administrator." });
+      }
+      
       // Determine onboarding status
       // Check if any admin exists in the system
       const [adminCount] = await db
