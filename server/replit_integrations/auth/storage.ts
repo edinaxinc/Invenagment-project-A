@@ -22,12 +22,25 @@ class AuthStorage implements IAuthStorage {
     const [existingById] = await db.select().from(users).where(eq(users.id, userId));
     
     if (existingById) {
-      // User exists with Replit ID - update only non-undefined fields to preserve data
+      // User exists with Replit ID - only update fields that have actual values
+      // IMPORTANT: Never overwrite existing user data (firstName, lastName) with null/empty values
       const updateData: Record<string, any> = { updatedAt: new Date() };
-      if (userData.email !== undefined) updateData.email = userData.email;
-      if (userData.firstName !== undefined) updateData.firstName = userData.firstName;
-      if (userData.lastName !== undefined) updateData.lastName = userData.lastName;
-      if (userData.profileImageUrl !== undefined) updateData.profileImageUrl = userData.profileImageUrl;
+      
+      // Only update email if provided
+      if (userData.email) updateData.email = userData.email;
+      
+      // Only update name fields if they have actual values AND existing user doesn't have them
+      if (userData.firstName && !existingById.firstName) {
+        updateData.firstName = userData.firstName;
+      }
+      if (userData.lastName && !existingById.lastName) {
+        updateData.lastName = userData.lastName;
+      }
+      
+      // Only update profile image if provided
+      if (userData.profileImageUrl) {
+        updateData.profileImageUrl = userData.profileImageUrl;
+      }
 
       const [user] = await db
         .update(users)

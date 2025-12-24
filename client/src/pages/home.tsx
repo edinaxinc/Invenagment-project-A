@@ -82,34 +82,28 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!authLoading && !statusLoading && user && status) {
-      const needsName = !user.firstName || !user.lastName;
-      const hasPassword = !!(user as any).hasPassword;
-      const hasAdmin = status.hasAdmin;
-      const isAdmin = user.role === "admin";
-      const isPreCreatedStaff = hasPassword && user.role === "staff";
-
-      // First user setup (no admin exists)
-      if (!hasAdmin && needsName) {
-        setOnboardingStep("name");
-      } else if (!hasAdmin && !needsName) {
-        initializeMutation.mutate();
-      } 
-      // Admin user - if needs name, show name form, otherwise complete
-      else if (isAdmin && needsName) {
-        setOnboardingStep("name");
-      } else if (isAdmin) {
+      const onboardingStatus = (user as any).onboardingStatus;
+      
+      // Use server-provided onboarding status
+      if (onboardingStatus === "complete") {
+        // User is in the system - go straight to dashboard
         setOnboardingStep("complete");
-      }
-      // User was pre-created by admin (has password) - just log them in
-      else if (isPreCreatedStaff) {
-        setOnboardingStep("complete");
-      }
-      // New self-registered user (no password) - needs full onboarding
-      else if (!hasPassword && needsName) {
-        setOnboardingStep("name");
-      } else if (!hasPassword && !needsName) {
-        setOnboardingStep("password");
+      } else if (onboardingStatus === "requiresInitialization") {
+        // First user - needs to become admin
+        if (!user.firstName || !user.lastName) {
+          setOnboardingStep("name");
+        } else {
+          initializeMutation.mutate();
+        }
+      } else if (onboardingStatus === "requiresOnboarding") {
+        // New self-registered user - needs password and invitation code
+        if (!user.firstName || !user.lastName) {
+          setOnboardingStep("name");
+        } else {
+          setOnboardingStep("password");
+        }
       } else {
+        // Fallback - if user exists, go to dashboard
         setOnboardingStep("complete");
       }
     }
@@ -123,25 +117,21 @@ export default function HomePage() {
     }
     setOnboardingError("");
 
-    const isAdmin = user?.role === "admin";
+    const onboardingStatus = (user as any)?.onboardingStatus;
 
-    if (!status?.hasAdmin) {
+    if (onboardingStatus === "requiresInitialization") {
       // First user - save name and initialize as admin
       completeNameMutation.mutate(nameForm, {
         onSuccess: () => {
           initializeMutation.mutate();
         },
       });
-    } else if (isAdmin) {
-      // Existing admin just needs to save their name
-      completeNameMutation.mutate(nameForm, {
-        onSuccess: () => {
-          setOnboardingStep("complete");
-        },
-      });
-    } else {
-      // New staff user - needs password and invitation code
+    } else if (onboardingStatus === "requiresOnboarding") {
+      // New staff user - save name locally and go to password step
       setOnboardingStep("password");
+    } else {
+      // Shouldn't reach here, but go to complete
+      setOnboardingStep("complete");
     }
   };
 
