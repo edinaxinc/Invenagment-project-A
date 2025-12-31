@@ -1,0 +1,166 @@
+## PROMPT 6: Complete Orders Section
+
+```
+Now build the complete Orders section with the entire workflow.
+
+Reference the README for full requirements.
+
+---
+
+**PART 1: DATABASE TABLES**
+
+Generate Supabase SQL for:
+- `orders` - Main order records
+- `order_items` - Items within orders
+- `purchase_orders` - POs sent to vendors
+- `cart_items` - Temporary cart storage
+
+---
+
+**PART 2: CART SYSTEM**
+
+**CartDrawer (slides from right):**
+- Header: "Your Cart (X items)" + close button
+- List of cart items with: image, name, variant, quantity controls, property/unit, purchase type, price, remove button
+- Subtotal
+- Buttons: Clear Cart, Save as Draft, Proceed to Checkout
+
+---
+
+**PART 3: ADD TO CART FLOW**
+
+Three-step modal:
+
+**Step 1: Variant Selection** (if has_variants)
+- Show variant options (color chips, size buttons)
+- Display resulting SKU and price
+- Continue button
+
+**Step 2: Purchase Type**
+- One-time purchase (install directly)
+- Inventory restock (replenish existing)
+- Add to inventory (new inventory item)
+
+**Step 3: Property & Unit**
+- Property dropdown
+- Unit dropdown
+- Optional notes
+- Add to Cart button
+
+---
+
+**PART 4: CHECKOUT**
+
+Items automatically grouped by vendor.
+
+Staff sees: "Send Purchase Request" button
+Admin sees: "Place Order" button
+
+---
+
+**PART 5: STAFF ORDER TABS**
+
+```
+[Drafts] [Pending] [Active] [Received] [Rejected] [Cancelled]
+```
+
+- View orders by status
+- Order detail shows items grouped by vendor
+- Can mark items as received (checkbox per item)
+- Partial receiving supported
+
+---
+
+**PART 6: ADMIN ORDER REVIEW**
+
+**Two Tabs:** Staff Orders | Admin Orders
+
+**Staff Orders:**
+- Filter by property, status, vendor, date
+- Click order to review
+
+**Review Screen:**
+- Items grouped by vendor
+- Per-vendor actions: Reject Group, Approve as Draft, Approve & Send PO
+- "Out of Stock" button switches to alternate product
+- Whole order actions at bottom
+
+---
+
+**PART 7: PURCHASE ORDER PREVIEW**
+
+- Shows formatted PO based on vendor settings
+- Editable: Shipping address, notes to vendor
+- CC/BCC email fields
+- Buttons: Cancel, Save as Draft, Download PDF, Send PO
+
+---
+
+**PART 8: ORDER TRACKING**
+
+Admin can update:
+- Status: Processing → Shipped → Delivered
+- Tracking number and carrier
+
+Staff sees updates in real-time.
+
+---
+
+**PART 9: SUPABASE QUERIES**
+
+```typescript
+// Cart
+export const getCartItems = async (userId: string) => { ... }
+export const addToCart = async (item: CartItemInput) => { ... }
+export const updateCartItem = async (id: string, updates: Partial<CartItem>) => { ... }
+export const removeFromCart = async (id: string) => { ... }
+export const clearCart = async (userId: string) => { ... }
+
+// Orders
+export const createOrder = async (order: CreateOrderInput) => { ... }
+export const getOrders = async (filters: OrderFilters) => { ... }
+export const getOrderById = async (id: string) => { ... }
+export const updateOrderStatus = async (id: string, status: string) => { ... }
+export const approveOrder = async (id: string, approvedBy: string) => { ... }
+export const rejectOrder = async (id: string, reason?: string) => { ... }
+
+// Purchase Orders
+export const createPurchaseOrder = async (po: CreatePOInput) => { ... }
+export const updatePOStatus = async (id: string, status: string, tracking?: string) => { ... }
+
+// Receiving
+export const markItemReceived = async (itemId: string, quantity: number) => { ... }
+```
+
+---
+
+**PART 10: REUSABLE COMPONENTS**
+
+1. **CartDrawer** - Slide-in cart panel
+2. **CartItem** - Item with quantity controls
+3. **AddToCartFlow** - Multi-step modal
+4. **OrderReview** - Checkout with vendor grouping
+5. **VendorGroup** - Grouped items display
+6. **OrderList** - Orders table
+7. **OrderDetail** - Full order view
+8. **POPreview** - PO preview modal
+9. **StatusBadge** - Status indicator
+
+---
+
+**AFTER THIS PROMPT IS COMPLETE:**
+
+- [ ] Cart system works (add, update, remove, clear)
+- [ ] Add to cart flow with variants, type, destination
+- [ ] Checkout shows vendor-grouped items
+- [ ] Staff can submit orders
+- [ ] Staff can view orders by status tab
+- [ ] Staff can mark items received
+- [ ] Admin can review and approve/reject
+- [ ] Admin can handle out of stock
+- [ ] PO Preview and PDF download work
+- [ ] Order tracking works
+- [ ] Dark mode on all components
+
+Let's build the cart system first.
+```
