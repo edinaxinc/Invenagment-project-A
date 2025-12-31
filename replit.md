@@ -6,7 +6,7 @@ A comprehensive procurement and inventory management system for a property manag
 
 ## Project Status
 
-**Current Phase:** Prompt 5 - Product Management Enhancement (Complete)
+**Current Phase:** Prompt 6 - Properties & Units Section (Complete)
 
 ### Completed Features
 
@@ -85,8 +85,26 @@ A comprehensive procurement and inventory management system for a property manag
   - Manage Product button navigates to management tab with edit query param
 - Query parameter navigation for product editing
 
+#### Prompt 6 (Complete)
+- Database tables: properties, units, product_usage with Drizzle schemas and Zod validation
+- Storage interface methods for properties/units management (11 new methods)
+- Full CRUD API routes with role-based access control:
+  - Admin can create/edit/delete properties
+  - Staff filtered by user.propertyIds array
+  - Property access checks on all property/unit endpoints
+- Properties page with responsive card grid layout
+- PropertyCard component with stats (units, staff, storage rooms)
+- PropertyModal for add/edit with full form validation
+- Property detail view with Units tab
+- UnitModal for add/edit with layout type, bedrooms, bathrooms, sqft
+- Unit grid with quick edit/delete actions
+- Search functionality for both properties and units
+- Soft delete for properties (cascades to child units)
+- Delete confirmation dialogs with affected counts warning
+- 3 sample properties seeded (Downtown Apartments, Riverside Complex, Hillside Towers)
+- Staff by Property API endpoint
+
 ### Upcoming Phases
-- Prompt 6: Complete Properties & Units section
 - Prompt 7: Complete Orders section (workflow, approvals, POs)
 - Prompt 8: Complete Inventory section (storage, QR codes, withdrawals)
 - Prompt 9: Complete Dashboard, Reports, Alerts, Users, Settings
@@ -123,6 +141,7 @@ A comprehensive procurement and inventory management system for a property manag
     /common       # Reusable components (ConfirmDialog, DataTable, FormInput, etc.)
     /layout       # Layout components (AppSidebar, Header, Breadcrumbs, PlaceholderContent, TabNavigation)
     /products     # Product catalog components
+    /properties   # Property and unit management components (PropertyCard, PropertyModal, UnitModal)
     /inventory    # Inventory management components
     /orders       # Order workflow components
     /admin        # Admin-specific components
@@ -156,6 +175,8 @@ A comprehensive procurement and inventory management system for a property manag
 /shared
   /models
     auth.ts       # User, PermissionGroup, SystemSettings schemas
+    products.ts   # Product, Category, Vendor, Bundle schemas
+    properties.ts # Property, Unit, ProductUsage schemas
   schema.ts       # Main schema exports
 ```
 
@@ -204,6 +225,25 @@ A comprehensive procurement and inventory management system for a property manag
 - `PATCH /api/permission-groups/:id` - Update permission group (admin only)
 - `DELETE /api/permission-groups/:id` - Soft delete permission group (admin only)
 
+### Properties
+- `GET /api/properties` - Get all properties (staff see only assigned)
+- `GET /api/properties/:id` - Get property by ID (with access check)
+- `GET /api/properties/:id/stats` - Get property statistics
+- `POST /api/properties` - Create property (admin only)
+- `PATCH /api/properties/:id` - Update property (admin only)
+- `DELETE /api/properties/:id` - Soft delete property (admin only)
+- `GET /api/properties/:propertyId/staff` - Get staff assigned to property
+
+### Units
+- `GET /api/properties/:propertyId/units` - Get units for property
+- `GET /api/units/:id` - Get unit by ID
+- `POST /api/properties/:propertyId/units` - Create unit
+- `PATCH /api/units/:id` - Update unit
+- `DELETE /api/units/:id` - Soft delete unit (admin only)
+
+### Product Usage
+- `GET /api/properties/:propertyId/product-usage` - Get product usage for property
+
 ## Development Commands
 
 ```bash
@@ -219,6 +259,5 @@ npm run build     # Build for production
 - Follow the component reuse pattern - never rebuild similar elements
 - All interactive elements need `data-testid` attributes
 - Permission groups created but permissions are placeholders until features are built
-- Properties assignment UI prepared but disabled until Properties & Units section
 - First user to sign up automatically becomes admin
 - Invitation code required for all subsequent staff users

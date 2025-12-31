@@ -25,6 +25,12 @@ import {
   updateBundleSchema,
   insertProductRequestSchema,
 } from "@shared/models/products";
+import {
+  insertPropertySchema,
+  updatePropertySchema,
+  insertUnitSchema,
+  updateUnitSchema,
+} from "@shared/models/properties";
 import { z } from "zod";
 
 // Middleware to check if user is admin (use after isAuthenticated)
@@ -932,6 +938,291 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error rejecting product request:", error);
       res.status(500).json({ message: "Failed to reject product request" });
+    }
+  });
+
+  // ============================================
+  // PROPERTIES ROUTES
+  // ============================================
+
+  app.get("/api/properties", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const userPropertyIds = user.role === "admin" ? undefined : (user.propertyIds || []);
+      const properties = await storage.getProperties(userPropertyIds);
+      res.json(properties);
+    } catch (error) {
+      console.error("Error fetching properties:", error);
+      res.status(500).json({ message: "Failed to fetch properties" });
+    }
+  });
+
+  app.get("/api/properties/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      const propertyId = parseInt(req.params.id);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const property = await storage.getPropertyById(propertyId);
+      if (!property) {
+        return res.status(404).json({ message: "Property not found" });
+      }
+      res.json(property);
+    } catch (error) {
+      console.error("Error fetching property:", error);
+      res.status(500).json({ message: "Failed to fetch property" });
+    }
+  });
+
+  app.get("/api/properties/:id/stats", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      const propertyId = parseInt(req.params.id);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const stats = await storage.getPropertyStats(propertyId);
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching property stats:", error);
+      res.status(500).json({ message: "Failed to fetch property stats" });
+    }
+  });
+
+  app.post("/api/properties", isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      const validated = insertPropertySchema.parse(req.body);
+      const property = await storage.createProperty(validated);
+      res.status(201).json(property);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error creating property:", error);
+      res.status(500).json({ message: "Failed to create property" });
+    }
+  });
+
+  app.patch("/api/properties/:id", isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      const validated = updatePropertySchema.parse(req.body);
+      const property = await storage.updateProperty(parseInt(req.params.id), validated);
+      res.json(property);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error updating property:", error);
+      res.status(500).json({ message: "Failed to update property" });
+    }
+  });
+
+  app.delete("/api/properties/:id", isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      await storage.deleteProperty(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting property:", error);
+      res.status(500).json({ message: "Failed to delete property" });
+    }
+  });
+
+  // ============================================
+  // UNITS ROUTES
+  // ============================================
+
+  app.get("/api/properties/:propertyId/units", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      const propertyId = parseInt(req.params.propertyId);
+      const search = req.query.search as string | undefined;
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const units = await storage.getUnits(propertyId, search);
+      res.json(units);
+    } catch (error) {
+      console.error("Error fetching units:", error);
+      res.status(500).json({ message: "Failed to fetch units" });
+    }
+  });
+
+  app.get("/api/units/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const unit = await storage.getUnitById(parseInt(req.params.id));
+      if (!unit) {
+        return res.status(404).json({ message: "Unit not found" });
+      }
+
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(unit.propertyId))) {
+        return res.status(403).json({ message: "Access denied to this unit" });
+      }
+
+      res.json(unit);
+    } catch (error) {
+      console.error("Error fetching unit:", error);
+      res.status(500).json({ message: "Failed to fetch unit" });
+    }
+  });
+
+  app.post("/api/properties/:propertyId/units", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      const propertyId = parseInt(req.params.propertyId);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const validated = insertUnitSchema.parse({ ...req.body, propertyId });
+      const unit = await storage.createUnit(validated);
+      res.status(201).json(unit);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error creating unit:", error);
+      res.status(500).json({ message: "Failed to create unit" });
+    }
+  });
+
+  app.patch("/api/units/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const unit = await storage.getUnitById(parseInt(req.params.id));
+      if (!unit) {
+        return res.status(404).json({ message: "Unit not found" });
+      }
+
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(unit.propertyId))) {
+        return res.status(403).json({ message: "Access denied to this unit" });
+      }
+
+      const validated = updateUnitSchema.parse(req.body);
+      const updatedUnit = await storage.updateUnit(parseInt(req.params.id), validated);
+      res.json(updatedUnit);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error updating unit:", error);
+      res.status(500).json({ message: "Failed to update unit" });
+    }
+  });
+
+  app.delete("/api/units/:id", isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      await storage.deleteUnit(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting unit:", error);
+      res.status(500).json({ message: "Failed to delete unit" });
+    }
+  });
+
+  // ============================================
+  // PRODUCT USAGE ROUTES
+  // ============================================
+
+  app.get("/api/properties/:propertyId/product-usage", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      const propertyId = parseInt(req.params.propertyId);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const filters: { propertyId?: number; unitId?: number; usageType?: string } = { propertyId };
+      if (req.query.unitId) {
+        filters.unitId = parseInt(req.query.unitId as string);
+      }
+      if (req.query.usageType) {
+        filters.usageType = req.query.usageType as string;
+      }
+
+      const usage = await storage.getProductUsage(filters);
+      res.json(usage);
+    } catch (error) {
+      console.error("Error fetching product usage:", error);
+      res.status(500).json({ message: "Failed to fetch product usage" });
+    }
+  });
+
+  // ============================================
+  // STAFF BY PROPERTY ROUTES
+  // ============================================
+
+  app.get("/api/properties/:propertyId/staff", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+      const propertyId = parseInt(req.params.propertyId);
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const staff = await storage.getStaffByPropertyId(propertyId);
+      res.json(staff);
+    } catch (error) {
+      console.error("Error fetching property staff:", error);
+      res.status(500).json({ message: "Failed to fetch property staff" });
     }
   });
 

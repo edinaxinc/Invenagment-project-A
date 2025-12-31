@@ -47,6 +47,21 @@ import {
   type ProductWithRelations,
   type ProductRequestWithUser,
 } from "@shared/models/products";
+import {
+  properties,
+  units,
+  productUsage,
+  type Property,
+  type InsertProperty,
+  type UpdateProperty,
+  type Unit,
+  type InsertUnit,
+  type UpdateUnit,
+  type ProductUsage,
+  type InsertProductUsage,
+  type PropertyWithRelations,
+  type ProductUsageWithRelations,
+} from "@shared/models/properties";
 import crypto from "crypto";
 
 function generateInvitationCode(): string {
@@ -158,6 +173,28 @@ export interface IStorage {
   approveProductRequest(id: number, productId: number): Promise<ProductRequest>;
   rejectProductRequest(id: number, reason?: string): Promise<ProductRequest>;
   getUserProductRequests(userId: string): Promise<ProductRequest[]>;
+
+  // Properties
+  getProperties(userPropertyIds?: number[]): Promise<PropertyWithRelations[]>;
+  getPropertyById(id: number): Promise<PropertyWithRelations | undefined>;
+  createProperty(data: InsertProperty): Promise<Property>;
+  updateProperty(id: number, data: UpdateProperty): Promise<Property>;
+  deleteProperty(id: number): Promise<void>;
+  getPropertyStats(id: number): Promise<{ unitCount: number; staffCount: number; inventoryCount: number }>;
+
+  // Units
+  getUnits(propertyId: number, search?: string): Promise<Unit[]>;
+  getUnitById(id: number): Promise<Unit | undefined>;
+  createUnit(data: InsertUnit): Promise<Unit>;
+  updateUnit(id: number, data: UpdateUnit): Promise<Unit>;
+  deleteUnit(id: number): Promise<void>;
+
+  // Product Usage
+  getProductUsage(filters: { propertyId?: number; unitId?: number; dateFrom?: Date; dateTo?: Date; usageType?: string }): Promise<ProductUsageWithRelations[]>;
+  createProductUsage(data: InsertProductUsage): Promise<ProductUsage>;
+
+  // Staff by Property
+  getStaffByPropertyId(propertyId: number): Promise<User[]>;
 }
 
 export interface ProductFilters {
@@ -944,6 +981,273 @@ export class DatabaseStorage implements IStorage {
       .from(productRequests)
       .where(eq(productRequests.requestedByUserId, userId))
       .orderBy(desc(productRequests.createdAt));
+  }
+
+  // Properties
+  async getProperties(userPropertyIds?: number[]): Promise<PropertyWithRelations[]> {
+    const conditions = [eq(properties.isDeleted, false)];
+    
+    if (userPropertyIds && userPropertyIds.length > 0) {
+      conditions.push(inArray(properties.id, userPropertyIds));
+    }
+
+    const propertyList = await db
+      .select()
+      .from(properties)
+      .where(and(...conditions))
+      .orderBy(asc(properties.name));
+
+    const result: PropertyWithRelations[] = [];
+    for (const property of propertyList) {
+      const propertyUnits = await db
+        .select()
+        .from(units)
+        .where(and(eq(units.propertyId, property.id), eq(units.isDeleted, false)));
+
+      const staffCount = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(users)
+        .where(
+          and(
+            eq(users.isDeleted, false),
+            sql`${property.id} = ANY(${users.propertyIds})`
+          )
+        );
+
+      result.push({
+        ...property,
+        units: propertyUnits,
+        staffCount: Number(staffCount[0]?.count || 0),
+      });
+    }
+
+    return result;
+  }
+
+  async getPropertyById(id: number): Promise<PropertyWithRelations | undefined> {
+    const [property] = await db
+      .select()
+      .from(properties)
+      .where(and(eq(properties.id, id), eq(properties.isDeleted, false)));
+
+    if (!property) return undefined;
+
+    const propertyUnits = await db
+      .select()
+      .from(units)
+      .where(and(eq(units.propertyId, id), eq(units.isDeleted, false)));
+
+    const staffCount = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(users)
+      .where(
+        and(
+          eq(users.isDeleted, false),
+          sql`${id} = ANY(${users.propertyIds})`
+        )
+      );
+
+    return {
+      ...property,
+      units: propertyUnits,
+      staffCount: Number(staffCount[0]?.count || 0),
+    };
+  }
+
+  async createProperty(data: InsertProperty): Promise<Property> {
+    const [property] = await db.insert(properties).values(data).returning();
+    return property;
+  }
+
+  async updateProperty(id: number, data: UpdateProperty): Promise<Property> {
+    const [property] = await db
+      .update(properties)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(properties.id, id))
+      .returning();
+    return property;
+  }
+
+  async deleteProperty(id: number): Promise<void> {
+    await db
+      .update(properties)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(properties.id, id));
+    
+    await db
+      .update(units)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(units.propertyId, id));
+  }
+
+  async getPropertyStats(id: number): Promise<{ unitCount: number; staffCount: number; inventoryCount: number }> {
+    const unitCountResult = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(units)
+      .where(and(eq(units.propertyId, id), eq(units.isDeleted, false)));
+
+    const staffCountResult = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(users)
+      .where(
+        and(
+          eq(users.isDeleted, false),
+          sql`${id} = ANY(${users.propertyIds})`
+        )
+      );
+
+    return {
+      unitCount: Number(unitCountResult[0]?.count || 0),
+      staffCount: Number(staffCountResult[0]?.count || 0),
+      inventoryCount: 0,
+    };
+  }
+
+  // Units
+  async getUnits(propertyId: number, search?: string): Promise<Unit[]> {
+    const conditions = [
+      eq(units.propertyId, propertyId),
+      eq(units.isDeleted, false),
+    ];
+
+    if (search) {
+      conditions.push(like(units.name, `%${search}%`));
+    }
+
+    return db
+      .select()
+      .from(units)
+      .where(and(...conditions))
+      .orderBy(asc(units.name));
+  }
+
+  async getUnitById(id: number): Promise<Unit | undefined> {
+    const [unit] = await db
+      .select()
+      .from(units)
+      .where(and(eq(units.id, id), eq(units.isDeleted, false)));
+    return unit;
+  }
+
+  async createUnit(data: InsertUnit): Promise<Unit> {
+    const [unit] = await db.insert(units).values(data).returning();
+    
+    await db
+      .update(properties)
+      .set({ 
+        unitCount: sql`unit_count + 1`,
+        updatedAt: new Date() 
+      })
+      .where(eq(properties.id, data.propertyId));
+
+    return unit;
+  }
+
+  async updateUnit(id: number, data: UpdateUnit): Promise<Unit> {
+    const [unit] = await db
+      .update(units)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(units.id, id))
+      .returning();
+    return unit;
+  }
+
+  async deleteUnit(id: number): Promise<void> {
+    const [unit] = await db
+      .select()
+      .from(units)
+      .where(eq(units.id, id));
+
+    if (unit) {
+      await db
+        .update(units)
+        .set({ isDeleted: true, updatedAt: new Date() })
+        .where(eq(units.id, id));
+
+      await db
+        .update(properties)
+        .set({ 
+          unitCount: sql`GREATEST(unit_count - 1, 0)`,
+          updatedAt: new Date() 
+        })
+        .where(eq(properties.id, unit.propertyId));
+    }
+  }
+
+  // Product Usage
+  async getProductUsage(filters: { propertyId?: number; unitId?: number; dateFrom?: Date; dateTo?: Date; usageType?: string }): Promise<ProductUsageWithRelations[]> {
+    const conditions = [sql`1=1`];
+
+    if (filters.propertyId) {
+      conditions.push(eq(productUsage.propertyId, filters.propertyId));
+    }
+    if (filters.unitId) {
+      conditions.push(eq(productUsage.unitId, filters.unitId));
+    }
+    if (filters.usageType) {
+      conditions.push(eq(productUsage.usageType, filters.usageType));
+    }
+    if (filters.dateFrom) {
+      conditions.push(sql`${productUsage.usageDate} >= ${filters.dateFrom}`);
+    }
+    if (filters.dateTo) {
+      conditions.push(sql`${productUsage.usageDate} <= ${filters.dateTo}`);
+    }
+
+    const usageList = await db
+      .select()
+      .from(productUsage)
+      .where(and(...conditions))
+      .orderBy(desc(productUsage.usageDate));
+
+    const result: ProductUsageWithRelations[] = [];
+    for (const usage of usageList) {
+      const [property] = usage.propertyId
+        ? await db.select().from(properties).where(eq(properties.id, usage.propertyId))
+        : [undefined];
+      const [unit] = usage.unitId
+        ? await db.select().from(units).where(eq(units.id, usage.unitId))
+        : [undefined];
+      const [product] = usage.productId
+        ? await db.select({ id: products.id, name: products.name, sku: products.sku }).from(products).where(eq(products.id, usage.productId))
+        : [undefined];
+      const [variant] = usage.productVariantId
+        ? await db.select({ id: productVariants.id, sku: productVariants.sku }).from(productVariants).where(eq(productVariants.id, usage.productVariantId))
+        : [undefined];
+      const [performedBy] = usage.performedByUserId
+        ? await db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName }).from(users).where(eq(users.id, usage.performedByUserId))
+        : [undefined];
+
+      result.push({
+        ...usage,
+        property,
+        unit,
+        product,
+        productVariant: variant,
+        performedBy,
+      });
+    }
+
+    return result;
+  }
+
+  async createProductUsage(data: InsertProductUsage): Promise<ProductUsage> {
+    const [usage] = await db.insert(productUsage).values(data).returning();
+    return usage;
+  }
+
+  // Staff by Property
+  async getStaffByPropertyId(propertyId: number): Promise<User[]> {
+    return db
+      .select()
+      .from(users)
+      .where(
+        and(
+          eq(users.isDeleted, false),
+          sql`${propertyId} = ANY(${users.propertyIds})`
+        )
+      )
+      .orderBy(asc(users.firstName), asc(users.lastName));
   }
 }
 
