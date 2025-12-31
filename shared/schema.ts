@@ -7,3 +7,6 @@ export * from "./models/products";
 
 // Export all property-related models
 export * from "./models/properties";
+
+// Export all order-related models
+export * from "./models/orders";
