@@ -62,6 +62,26 @@ import {
   type PropertyWithRelations,
   type ProductUsageWithRelations,
 } from "@shared/models/properties";
+import {
+  orders,
+  orderItems,
+  purchaseOrders,
+  cartItems,
+  type Order,
+  type InsertOrder,
+  type OrderItem,
+  type InsertOrderItem,
+  type PurchaseOrder,
+  type InsertPurchaseOrder,
+  type CartItem,
+  type InsertCartItem,
+  type OrderWithRelations,
+  type OrderItemWithRelations,
+  type PurchaseOrderWithRelations,
+  type CartItemWithRelations,
+  type OrderStatus,
+  type POStatus,
+} from "@shared/models/orders";
 import crypto from "crypto";
 
 function generateInvitationCode(): string {
@@ -195,6 +215,46 @@ export interface IStorage {
 
   // Staff by Property
   getStaffByPropertyId(propertyId: number): Promise<User[]>;
+
+  // Cart
+  getCartItems(userId: string): Promise<CartItemWithRelations[]>;
+  addCartItem(data: InsertCartItem): Promise<CartItem>;
+  updateCartItem(id: number, data: Partial<InsertCartItem>): Promise<CartItem>;
+  removeCartItem(id: number): Promise<void>;
+  clearCart(userId: string): Promise<void>;
+
+  // Orders
+  getOrders(filters: OrderFilters): Promise<OrderWithRelations[]>;
+  getOrderById(id: number): Promise<OrderWithRelations | undefined>;
+  createOrder(data: InsertOrder): Promise<Order>;
+  updateOrder(id: number, data: Partial<InsertOrder>): Promise<Order>;
+  updateOrderStatus(id: number, status: OrderStatus, approvedBy?: string, rejectedReason?: string): Promise<Order>;
+  deleteOrder(id: number): Promise<void>;
+  generateOrderNumber(): Promise<string>;
+
+  // Order Items
+  getOrderItems(orderId: number): Promise<OrderItemWithRelations[]>;
+  createOrderItem(data: InsertOrderItem): Promise<OrderItem>;
+  createOrderItemsBulk(items: InsertOrderItem[]): Promise<OrderItem[]>;
+  updateOrderItem(id: number, data: Partial<InsertOrderItem>): Promise<OrderItem>;
+  markItemReceived(id: number, receivedQuantity: number): Promise<OrderItem>;
+
+  // Purchase Orders
+  getPurchaseOrders(filters?: { orderId?: number; vendorId?: number; status?: string }): Promise<PurchaseOrderWithRelations[]>;
+  getPurchaseOrderById(id: number): Promise<PurchaseOrderWithRelations | undefined>;
+  createPurchaseOrder(data: InsertPurchaseOrder): Promise<PurchaseOrder>;
+  updatePurchaseOrder(id: number, data: Partial<InsertPurchaseOrder>): Promise<PurchaseOrder>;
+  updatePOStatus(id: number, status: POStatus, trackingNumber?: string, carrier?: string): Promise<PurchaseOrder>;
+  generatePONumber(): Promise<string>;
+}
+
+export interface OrderFilters {
+  userId?: string;
+  propertyId?: number;
+  status?: string;
+  vendorId?: number;
+  dateFrom?: Date;
+  dateTo?: Date;
 }
 
 export interface ProductFilters {
@@ -1248,6 +1308,508 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(asc(users.firstName), asc(users.lastName));
+  }
+
+  // Cart
+  async getCartItems(userId: string): Promise<CartItemWithRelations[]> {
+    const items = await db
+      .select()
+      .from(cartItems)
+      .where(and(eq(cartItems.userId, userId), eq(cartItems.isDeleted, false)))
+      .orderBy(desc(cartItems.createdAt));
+
+    const result: CartItemWithRelations[] = [];
+    for (const item of items) {
+      const [product] = await db
+        .select({
+          id: products.id,
+          name: products.name,
+          sku: products.sku,
+          basePrice: products.basePrice,
+          images: products.images,
+          vendorId: products.vendorId,
+        })
+        .from(products)
+        .where(eq(products.id, item.productId));
+
+      const [variant] = item.productVariantId
+        ? await db
+            .select({
+              id: productVariants.id,
+              sku: productVariants.sku,
+              priceAdjustment: productVariants.priceAdjustment,
+              variantCombination: productVariants.variantCombination,
+            })
+            .from(productVariants)
+            .where(eq(productVariants.id, item.productVariantId))
+        : [null];
+
+      const [property] = item.propertyId
+        ? await db
+            .select({ id: properties.id, name: properties.name })
+            .from(properties)
+            .where(eq(properties.id, item.propertyId))
+        : [null];
+
+      const [unit] = item.unitId
+        ? await db
+            .select({ id: units.id, name: units.name })
+            .from(units)
+            .where(eq(units.id, item.unitId))
+        : [null];
+
+      result.push({
+        ...item,
+        product,
+        productVariant: variant,
+        property,
+        unit,
+      });
+    }
+
+    return result;
+  }
+
+  async addCartItem(data: InsertCartItem): Promise<CartItem> {
+    // Check if item already exists in cart
+    const existing = await db
+      .select()
+      .from(cartItems)
+      .where(
+        and(
+          eq(cartItems.userId, data.userId),
+          eq(cartItems.productId, data.productId),
+          data.productVariantId
+            ? eq(cartItems.productVariantId, data.productVariantId)
+            : isNull(cartItems.productVariantId),
+          eq(cartItems.purchaseType, data.purchaseType || "one-time"),
+          data.propertyId
+            ? eq(cartItems.propertyId, data.propertyId)
+            : isNull(cartItems.propertyId),
+          data.unitId
+            ? eq(cartItems.unitId, data.unitId)
+            : isNull(cartItems.unitId),
+          eq(cartItems.isDeleted, false)
+        )
+      );
+
+    if (existing.length > 0) {
+      // Update quantity
+      const [updated] = await db
+        .update(cartItems)
+        .set({
+          quantity: existing[0].quantity + (data.quantity || 1),
+          notes: data.notes || existing[0].notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(cartItems.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+
+    const [item] = await db.insert(cartItems).values(data).returning();
+    return item;
+  }
+
+  async updateCartItem(id: number, data: Partial<InsertCartItem>): Promise<CartItem> {
+    const [item] = await db
+      .update(cartItems)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(cartItems.id, id))
+      .returning();
+    return item;
+  }
+
+  async removeCartItem(id: number): Promise<void> {
+    await db
+      .update(cartItems)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(cartItems.id, id));
+  }
+
+  async clearCart(userId: string): Promise<void> {
+    await db
+      .update(cartItems)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(cartItems.userId, userId));
+  }
+
+  // Orders
+  async getOrders(filters: OrderFilters): Promise<OrderWithRelations[]> {
+    const conditions = [eq(orders.isDeleted, false)];
+
+    if (filters.userId) {
+      conditions.push(eq(orders.userId, filters.userId));
+    }
+    if (filters.propertyId) {
+      conditions.push(eq(orders.propertyId, filters.propertyId));
+    }
+    if (filters.status) {
+      conditions.push(eq(orders.status, filters.status));
+    }
+    if (filters.dateFrom) {
+      conditions.push(sql`${orders.createdAt} >= ${filters.dateFrom}`);
+    }
+    if (filters.dateTo) {
+      conditions.push(sql`${orders.createdAt} <= ${filters.dateTo}`);
+    }
+
+    const orderList = await db
+      .select()
+      .from(orders)
+      .where(and(...conditions))
+      .orderBy(desc(orders.createdAt));
+
+    const result: OrderWithRelations[] = [];
+    for (const order of orderList) {
+      const [user] = await db
+        .select({
+          firstName: users.firstName,
+          lastName: users.lastName,
+          email: users.email,
+        })
+        .from(users)
+        .where(eq(users.id, order.userId));
+
+      const [property] = await db
+        .select({ name: properties.name })
+        .from(properties)
+        .where(eq(properties.id, order.propertyId));
+
+      const [approver] = order.approvedBy
+        ? await db
+            .select({
+              firstName: users.firstName,
+              lastName: users.lastName,
+            })
+            .from(users)
+            .where(eq(users.id, order.approvedBy))
+        : [null];
+
+      const items = await this.getOrderItems(order.id);
+      const pos = await this.getPurchaseOrders({ orderId: order.id });
+
+      result.push({
+        ...order,
+        user,
+        property,
+        approver,
+        items,
+        purchaseOrders: pos,
+      });
+    }
+
+    return result;
+  }
+
+  async getOrderById(id: number): Promise<OrderWithRelations | undefined> {
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, id), eq(orders.isDeleted, false)));
+
+    if (!order) return undefined;
+
+    const [user] = await db
+      .select({
+        firstName: users.firstName,
+        lastName: users.lastName,
+        email: users.email,
+      })
+      .from(users)
+      .where(eq(users.id, order.userId));
+
+    const [property] = await db
+      .select({ name: properties.name })
+      .from(properties)
+      .where(eq(properties.id, order.propertyId));
+
+    const [approver] = order.approvedBy
+      ? await db
+          .select({
+            firstName: users.firstName,
+            lastName: users.lastName,
+          })
+          .from(users)
+          .where(eq(users.id, order.approvedBy))
+      : [null];
+
+    const items = await this.getOrderItems(order.id);
+    const pos = await this.getPurchaseOrders({ orderId: order.id });
+
+    return {
+      ...order,
+      user,
+      property,
+      approver,
+      items,
+      purchaseOrders: pos,
+    };
+  }
+
+  async createOrder(data: InsertOrder): Promise<Order> {
+    const [order] = await db.insert(orders).values(data).returning();
+    return order;
+  }
+
+  async updateOrder(id: number, data: Partial<InsertOrder>): Promise<Order> {
+    const [order] = await db
+      .update(orders)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(orders.id, id))
+      .returning();
+    return order;
+  }
+
+  async updateOrderStatus(
+    id: number,
+    status: OrderStatus,
+    approvedBy?: string,
+    rejectedReason?: string
+  ): Promise<Order> {
+    const updateData: any = { status, updatedAt: new Date() };
+
+    if (status === "approved" && approvedBy) {
+      updateData.approvedBy = approvedBy;
+      updateData.approvedAt = new Date();
+    }
+    if (status === "rejected" && rejectedReason) {
+      updateData.rejectedReason = rejectedReason;
+    }
+
+    const [order] = await db
+      .update(orders)
+      .set(updateData)
+      .where(eq(orders.id, id))
+      .returning();
+    return order;
+  }
+
+  async deleteOrder(id: number): Promise<void> {
+    await db
+      .update(orders)
+      .set({ isDeleted: true, updatedAt: new Date() })
+      .where(eq(orders.id, id));
+  }
+
+  async generateOrderNumber(): Promise<string> {
+    const date = new Date();
+    const year = date.getFullYear().toString().slice(-2);
+    const month = (date.getMonth() + 1).toString().padStart(2, "0");
+    const day = date.getDate().toString().padStart(2, "0");
+    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+    return `ORD-${year}${month}${day}-${random}`;
+  }
+
+  // Order Items
+  async getOrderItems(orderId: number): Promise<OrderItemWithRelations[]> {
+    const items = await db
+      .select()
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, orderId), eq(orderItems.isDeleted, false)));
+
+    const result: OrderItemWithRelations[] = [];
+    for (const item of items) {
+      const [product] = await db
+        .select({
+          id: products.id,
+          name: products.name,
+          sku: products.sku,
+          images: products.images,
+        })
+        .from(products)
+        .where(eq(products.id, item.productId));
+
+      const [variant] = item.productVariantId
+        ? await db
+            .select({
+              id: productVariants.id,
+              sku: productVariants.sku,
+              variantCombination: productVariants.variantCombination,
+            })
+            .from(productVariants)
+            .where(eq(productVariants.id, item.productVariantId))
+        : [null];
+
+      const [vendor] = await db
+        .select({ id: vendors.id, name: vendors.name })
+        .from(vendors)
+        .where(eq(vendors.id, item.vendorId));
+
+      const [unit] = item.unitId
+        ? await db
+            .select({ id: units.id, name: units.name })
+            .from(units)
+            .where(eq(units.id, item.unitId))
+        : [null];
+
+      result.push({
+        ...item,
+        product,
+        productVariant: variant,
+        vendor,
+        unit,
+      });
+    }
+
+    return result;
+  }
+
+  async createOrderItem(data: InsertOrderItem): Promise<OrderItem> {
+    const [item] = await db.insert(orderItems).values(data).returning();
+    return item;
+  }
+
+  async createOrderItemsBulk(items: InsertOrderItem[]): Promise<OrderItem[]> {
+    if (items.length === 0) return [];
+    return db.insert(orderItems).values(items).returning();
+  }
+
+  async updateOrderItem(id: number, data: Partial<InsertOrderItem>): Promise<OrderItem> {
+    const [item] = await db
+      .update(orderItems)
+      .set(data)
+      .where(eq(orderItems.id, id))
+      .returning();
+    return item;
+  }
+
+  async markItemReceived(id: number, receivedQuantity: number): Promise<OrderItem> {
+    const [item] = await db
+      .update(orderItems)
+      .set({ receivedQuantity })
+      .where(eq(orderItems.id, id))
+      .returning();
+    return item;
+  }
+
+  // Purchase Orders
+  async getPurchaseOrders(
+    filters?: { orderId?: number; vendorId?: number; status?: string }
+  ): Promise<PurchaseOrderWithRelations[]> {
+    const conditions = [eq(purchaseOrders.isDeleted, false)];
+
+    if (filters?.orderId) {
+      conditions.push(eq(purchaseOrders.orderId, filters.orderId));
+    }
+    if (filters?.vendorId) {
+      conditions.push(eq(purchaseOrders.vendorId, filters.vendorId));
+    }
+    if (filters?.status) {
+      conditions.push(eq(purchaseOrders.status, filters.status));
+    }
+
+    const poList = await db
+      .select()
+      .from(purchaseOrders)
+      .where(and(...conditions))
+      .orderBy(desc(purchaseOrders.createdAt));
+
+    const result: PurchaseOrderWithRelations[] = [];
+    for (const po of poList) {
+      const [order] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.id, po.orderId));
+
+      const [vendor] = await db
+        .select({
+          id: vendors.id,
+          name: vendors.name,
+          salesRepEmail: vendors.salesRepEmail,
+        })
+        .from(vendors)
+        .where(eq(vendors.id, po.vendorId));
+
+      result.push({
+        ...po,
+        order,
+        vendor,
+      });
+    }
+
+    return result;
+  }
+
+  async getPurchaseOrderById(id: number): Promise<PurchaseOrderWithRelations | undefined> {
+    const [po] = await db
+      .select()
+      .from(purchaseOrders)
+      .where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.isDeleted, false)));
+
+    if (!po) return undefined;
+
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, po.orderId));
+
+    const [vendor] = await db
+      .select({
+        id: vendors.id,
+        name: vendors.name,
+        salesRepEmail: vendors.salesRepEmail,
+      })
+      .from(vendors)
+      .where(eq(vendors.id, po.vendorId));
+
+    return {
+      ...po,
+      order,
+      vendor,
+    };
+  }
+
+  async createPurchaseOrder(data: InsertPurchaseOrder): Promise<PurchaseOrder> {
+    const [po] = await db.insert(purchaseOrders).values(data).returning();
+    return po;
+  }
+
+  async updatePurchaseOrder(
+    id: number,
+    data: Partial<InsertPurchaseOrder>
+  ): Promise<PurchaseOrder> {
+    const [po] = await db
+      .update(purchaseOrders)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(purchaseOrders.id, id))
+      .returning();
+    return po;
+  }
+
+  async updatePOStatus(
+    id: number,
+    status: POStatus,
+    trackingNumber?: string,
+    carrier?: string
+  ): Promise<PurchaseOrder> {
+    const updateData: any = { status, updatedAt: new Date() };
+
+    if (status === "sent") {
+      updateData.sentAt = new Date();
+    }
+    if (trackingNumber) {
+      updateData.trackingNumber = trackingNumber;
+    }
+    if (carrier) {
+      updateData.carrier = carrier;
+    }
+
+    const [po] = await db
+      .update(purchaseOrders)
+      .set(updateData)
+      .where(eq(purchaseOrders.id, id))
+      .returning();
+    return po;
+  }
+
+  async generatePONumber(): Promise<string> {
+    const date = new Date();
+    const year = date.getFullYear().toString().slice(-2);
+    const month = (date.getMonth() + 1).toString().padStart(2, "0");
+    const day = date.getDate().toString().padStart(2, "0");
+    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+    return `PO-${year}${month}${day}-${random}`;
   }
 }
 
