@@ -92,7 +92,7 @@ A comprehensive procurement and inventory management system for a property manag
     /admin        # Admin-specific components
     /staff        # Staff-specific components
     /ui           # Shadcn UI primitives
-  /contexts       # React contexts (Theme, Auth, AdminView, Permissions, Cart)
+  /contexts       # React contexts (Theme, Auth, AdminView, Permissions, CartContext)
   /hooks          # Custom React hooks (use-auth, use-toast)
   /lib            # Utilities and query client
   /pages
