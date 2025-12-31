@@ -6,7 +6,7 @@ A comprehensive procurement and inventory management system for a property manag
 
 ## Project Status
 
-**Current Phase:** Prompt 6 - Properties & Units Section (Complete)
+**Current Phase:** Prompt 7 - Orders Section (Complete)
 
 ### Completed Features
 
@@ -104,8 +104,31 @@ A comprehensive procurement and inventory management system for a property manag
 - 3 sample properties seeded (Downtown Apartments, Riverside Complex, Hillside Towers)
 - Staff by Property API endpoint
 
+#### Prompt 7 (Complete)
+- Database tables: orders, order_items, purchase_orders with Drizzle schemas and Zod validation
+- Order number format: ORD-YYMMDD-XXXX (auto-generated)
+- PO number format: PO-YYMMDD-XXXX (auto-generated)
+- Storage interface methods for orders/order items/purchase orders (30+ methods)
+- Full CRUD API routes for orders with role-based access:
+  - Staff sees only their own orders
+  - Admin sees all orders across all properties
+  - Order status workflow: draft → pending → approved/rejected → processing → shipped → received → completed
+- CartDrawer component (slide-in sheet with items, quantity controls, subtotal)
+- CartItemCard component with image, variant info, quantity controls, remove button
+- CheckoutModal with vendor-grouped items and property selection
+- VendorGroup component for displaying items grouped by vendor
+- StatusBadge component with appropriate colors for all order statuses
+- OrderCard component showing order summary (number, date, status, total)
+- OrderDetail modal with items grouped by vendor and approval/rejection actions
+- OrderList component with search and status tabs
+- Orders page with admin/staff views:
+  - Admin: Pending Approval, Active Orders, Order History tabs
+  - Staff: My Orders view with all status filters
+- Order submission creates order with items from cart
+- Admin can approve/reject orders with rejection reason
+- Staff can cancel their own pending orders
+
 ### Upcoming Phases
-- Prompt 7: Complete Orders section (workflow, approvals, POs)
 - Prompt 8: Complete Inventory section (storage, QR codes, withdrawals)
 - Prompt 9: Complete Dashboard, Reports, Alerts, Users, Settings
 
@@ -177,6 +200,7 @@ A comprehensive procurement and inventory management system for a property manag
     auth.ts       # User, PermissionGroup, SystemSettings schemas
     products.ts   # Product, Category, Vendor, Bundle schemas
     properties.ts # Property, Unit, ProductUsage schemas
+    orders.ts     # Order, OrderItem, PurchaseOrder schemas
   schema.ts       # Main schema exports
 ```
 
@@ -243,6 +267,20 @@ A comprehensive procurement and inventory management system for a property manag
 
 ### Product Usage
 - `GET /api/properties/:propertyId/product-usage` - Get product usage for property
+
+### Orders
+- `GET /api/orders` - Get orders (staff sees own orders, admin sees all)
+- `GET /api/orders/:id` - Get order by ID with items and relations
+- `POST /api/orders` - Create new order with items (status: pending)
+- `POST /api/orders/:id/status` - Update order status (approve/reject/cancel)
+- `DELETE /api/orders/:id` - Soft delete order (admin only)
+
+### Purchase Orders
+- `GET /api/purchase-orders` - Get all purchase orders (admin only)
+- `GET /api/purchase-orders/:id` - Get purchase order by ID
+- `POST /api/purchase-orders` - Create purchase order from approved order (admin only)
+- `PATCH /api/purchase-orders/:id` - Update purchase order (admin only)
+- `POST /api/purchase-orders/:id/status` - Update PO status (admin only)
 
 ## Development Commands
 

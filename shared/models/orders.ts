@@ -9,10 +9,12 @@ export const ORDER_STATUSES = [
   "draft",
   "pending",
   "approved", 
+  "rejected",
   "processing",
   "shipped",
-  "delivered",
-  "rejected",
+  "partial_received",
+  "received",
+  "completed",
   "cancelled"
 ] as const;
 
@@ -21,7 +23,7 @@ export type OrderStatus = typeof ORDER_STATUSES[number];
 export const PURCHASE_TYPES = ["one-time", "restock", "inventory"] as const;
 export type PurchaseType = typeof PURCHASE_TYPES[number];
 
-export const PO_STATUSES = ["draft", "sent", "processing", "shipped", "delivered"] as const;
+export const PO_STATUSES = ["draft", "sent", "confirmed", "shipped", "delivered", "cancelled"] as const;
 export type POStatus = typeof PO_STATUSES[number];
 
 export const orders = pgTable("orders", {
