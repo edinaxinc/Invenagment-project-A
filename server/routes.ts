@@ -31,6 +31,12 @@ import {
   insertUnitSchema,
   updateUnitSchema,
 } from "@shared/models/properties";
+import {
+  insertCartItemSchema,
+  insertOrderSchema,
+  insertOrderItemSchema,
+  insertPurchaseOrderSchema,
+} from "@shared/models/orders";
 import { z } from "zod";
 
 // Middleware to check if user is admin (use after isAuthenticated)
@@ -1223,6 +1229,427 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching property staff:", error);
       res.status(500).json({ message: "Failed to fetch property staff" });
+    }
+  });
+
+  // ============================================
+  // CART ROUTES
+  // ============================================
+
+  app.get("/api/cart", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const items = await storage.getCartItems(userId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching cart:", error);
+      res.status(500).json({ message: "Failed to fetch cart" });
+    }
+  });
+
+  app.post("/api/cart", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const validated = insertCartItemSchema.parse({ ...req.body, userId });
+      const item = await storage.addCartItem(validated);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error adding to cart:", error);
+      res.status(500).json({ message: "Failed to add item to cart" });
+    }
+  });
+
+  app.patch("/api/cart/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const item = await storage.updateCartItem(parseInt(req.params.id), req.body);
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating cart item:", error);
+      res.status(500).json({ message: "Failed to update cart item" });
+    }
+  });
+
+  app.delete("/api/cart/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      await storage.removeCartItem(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing cart item:", error);
+      res.status(500).json({ message: "Failed to remove cart item" });
+    }
+  });
+
+  app.delete("/api/cart", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      await storage.clearCart(userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error clearing cart:", error);
+      res.status(500).json({ message: "Failed to clear cart" });
+    }
+  });
+
+  // ============================================
+  // ORDER ROUTES
+  // ============================================
+
+  app.get("/api/orders", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const filters: { userId?: string; propertyId?: number; status?: string } = {};
+
+      // Staff can only see their own orders, admin can see all
+      if (user.role !== "admin") {
+        filters.userId = userId;
+      }
+
+      if (req.query.propertyId) {
+        filters.propertyId = parseInt(req.query.propertyId as string);
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+
+      const orders = await storage.getOrders(filters);
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching orders:", error);
+      res.status(500).json({ message: "Failed to fetch orders" });
+    }
+  });
+
+  app.get("/api/orders/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const order = await storage.getOrderById(parseInt(req.params.id));
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      // Staff can only view their own orders
+      if (user.role !== "admin" && order.userId !== userId) {
+        return res.status(403).json({ message: "Access denied to this order" });
+      }
+
+      res.json(order);
+    } catch (error) {
+      console.error("Error fetching order:", error);
+      res.status(500).json({ message: "Failed to fetch order" });
+    }
+  });
+
+  app.post("/api/orders", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Check property access
+      const propertyId = req.body.propertyId;
+      if (user.role !== "admin" && (!user.propertyIds || !user.propertyIds.includes(propertyId))) {
+        return res.status(403).json({ message: "Access denied to this property" });
+      }
+
+      const orderNumber = await storage.generateOrderNumber();
+      const validated = insertOrderSchema.parse({
+        ...req.body,
+        userId,
+        orderNumber,
+      });
+
+      const order = await storage.createOrder(validated);
+
+      // Create order items from cart items if provided
+      if (req.body.cartItemIds && Array.isArray(req.body.cartItemIds)) {
+        const cartItems = await storage.getCartItems(userId);
+        const selectedItems = cartItems.filter(item => 
+          req.body.cartItemIds.includes(item.id)
+        );
+
+        const orderItemsData = selectedItems.map(item => ({
+          orderId: order.id,
+          productId: item.productId,
+          productVariantId: item.productVariantId,
+          vendorId: item.product.vendorId,
+          quantity: item.quantity,
+          unitPrice: item.priceAtAdd,
+          unitId: item.unitId,
+          notes: item.notes,
+          purchaseType: item.purchaseType,
+        }));
+
+        if (orderItemsData.length > 0) {
+          await storage.createOrderItemsBulk(orderItemsData);
+        }
+
+        // Clear the cart items that were ordered
+        for (const itemId of req.body.cartItemIds) {
+          await storage.removeCartItem(itemId);
+        }
+      }
+
+      const fullOrder = await storage.getOrderById(order.id);
+      res.status(201).json(fullOrder);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error creating order:", error);
+      res.status(500).json({ message: "Failed to create order" });
+    }
+  });
+
+  app.patch("/api/orders/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const order = await storage.getOrderById(parseInt(req.params.id));
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      // Only admin or order owner can update
+      if (user.role !== "admin" && order.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const updatedOrder = await storage.updateOrder(parseInt(req.params.id), req.body);
+      res.json(updatedOrder);
+    } catch (error) {
+      console.error("Error updating order:", error);
+      res.status(500).json({ message: "Failed to update order" });
+    }
+  });
+
+  app.post("/api/orders/:id/status", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const order = await storage.getOrderById(parseInt(req.params.id));
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      const { status, rejectedReason } = req.body;
+
+      // Only admin can approve/reject, but staff can cancel their own
+      if (user.role !== "admin") {
+        if (status !== "cancelled" || order.userId !== userId) {
+          return res.status(403).json({ message: "Only admin can change order status" });
+        }
+      }
+
+      const updatedOrder = await storage.updateOrderStatus(
+        parseInt(req.params.id),
+        status,
+        user.role === "admin" ? userId : undefined,
+        rejectedReason
+      );
+
+      res.json(updatedOrder);
+    } catch (error) {
+      console.error("Error updating order status:", error);
+      res.status(500).json({ message: "Failed to update order status" });
+    }
+  });
+
+  app.delete("/api/orders/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUserById(userId);
+
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const order = await storage.getOrderById(parseInt(req.params.id));
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      // Only admin or order owner can delete (soft delete)
+      if (user.role !== "admin" && order.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Can only delete draft orders
+      if (order.status !== "draft") {
+        return res.status(400).json({ message: "Can only delete draft orders" });
+      }
+
+      await storage.deleteOrder(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting order:", error);
+      res.status(500).json({ message: "Failed to delete order" });
+    }
+  });
+
+  // ============================================
+  // ORDER ITEM ROUTES
+  // ============================================
+
+  app.get("/api/orders/:orderId/items", isAuthenticated, async (req: any, res) => {
+    try {
+      const items = await storage.getOrderItems(parseInt(req.params.orderId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching order items:", error);
+      res.status(500).json({ message: "Failed to fetch order items" });
+    }
+  });
+
+  app.post("/api/orders/:orderId/items", isAuthenticated, async (req: any, res) => {
+    try {
+      const validated = insertOrderItemSchema.parse({
+        ...req.body,
+        orderId: parseInt(req.params.orderId),
+      });
+      const item = await storage.createOrderItem(validated);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error creating order item:", error);
+      res.status(500).json({ message: "Failed to create order item" });
+    }
+  });
+
+  app.patch("/api/order-items/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const item = await storage.updateOrderItem(parseInt(req.params.id), req.body);
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating order item:", error);
+      res.status(500).json({ message: "Failed to update order item" });
+    }
+  });
+
+  app.post("/api/order-items/:id/receive", isAuthenticated, async (req: any, res) => {
+    try {
+      const { receivedQuantity } = req.body;
+      const item = await storage.markItemReceived(
+        parseInt(req.params.id),
+        receivedQuantity
+      );
+      res.json(item);
+    } catch (error) {
+      console.error("Error marking item received:", error);
+      res.status(500).json({ message: "Failed to mark item received" });
+    }
+  });
+
+  // ============================================
+  // PURCHASE ORDER ROUTES (Admin only for creation)
+  // ============================================
+
+  app.get("/api/purchase-orders", isAuthenticated, async (req: any, res) => {
+    try {
+      const filters: { orderId?: number; vendorId?: number; status?: string } = {};
+
+      if (req.query.orderId) {
+        filters.orderId = parseInt(req.query.orderId as string);
+      }
+      if (req.query.vendorId) {
+        filters.vendorId = parseInt(req.query.vendorId as string);
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+
+      const pos = await storage.getPurchaseOrders(filters);
+      res.json(pos);
+    } catch (error) {
+      console.error("Error fetching purchase orders:", error);
+      res.status(500).json({ message: "Failed to fetch purchase orders" });
+    }
+  });
+
+  app.get("/api/purchase-orders/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const po = await storage.getPurchaseOrderById(parseInt(req.params.id));
+      if (!po) {
+        return res.status(404).json({ message: "Purchase order not found" });
+      }
+      res.json(po);
+    } catch (error) {
+      console.error("Error fetching purchase order:", error);
+      res.status(500).json({ message: "Failed to fetch purchase order" });
+    }
+  });
+
+  app.post("/api/purchase-orders", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const poNumber = await storage.generatePONumber();
+      const validated = insertPurchaseOrderSchema.parse({
+        ...req.body,
+        poNumber,
+      });
+
+      const po = await storage.createPurchaseOrder(validated);
+      res.status(201).json(po);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error creating purchase order:", error);
+      res.status(500).json({ message: "Failed to create purchase order" });
+    }
+  });
+
+  app.patch("/api/purchase-orders/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const po = await storage.updatePurchaseOrder(parseInt(req.params.id), req.body);
+      res.json(po);
+    } catch (error) {
+      console.error("Error updating purchase order:", error);
+      res.status(500).json({ message: "Failed to update purchase order" });
+    }
+  });
+
+  app.post("/api/purchase-orders/:id/status", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const { status, trackingNumber, carrier } = req.body;
+      const po = await storage.updatePOStatus(
+        parseInt(req.params.id),
+        status,
+        trackingNumber,
+        carrier
+      );
+      res.json(po);
+    } catch (error) {
+      console.error("Error updating PO status:", error);
+      res.status(500).json({ message: "Failed to update purchase order status" });
     }
   });
 
