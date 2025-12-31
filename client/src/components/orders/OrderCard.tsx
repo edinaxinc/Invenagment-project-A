@@ -8,6 +8,7 @@ import type { OrderWithRelations } from "@shared/models/orders";
 interface OrderCardProps {
   order: OrderWithRelations;
   onClick?: () => void;
+  showReceiving?: boolean;
 }
 
 export function OrderCard({ order, onClick }: OrderCardProps) {
@@ -39,7 +40,7 @@ export function OrderCard({ order, onClick }: OrderCardProps) {
         <div className="flex items-center gap-4 text-sm text-muted-foreground">
           <div className="flex items-center gap-1">
             <Calendar className="h-4 w-4" />
-            <span>{format(new Date(order.createdAt), "MMM d, yyyy")}</span>
+            <span>{order.createdAt ? format(new Date(order.createdAt), "MMM d, yyyy") : "N/A"}</span>
           </div>
           <div className="flex items-center gap-1">
             <Package className="h-4 w-4" />

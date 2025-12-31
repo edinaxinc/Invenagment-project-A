@@ -1306,18 +1306,43 @@ export async function registerRoutes(
         return res.status(401).json({ message: "User not found" });
       }
 
-      const filters: { userId?: string; propertyId?: number; status?: string } = {};
+      const filters: { 
+        userId?: string; 
+        excludeUserId?: string;
+        propertyId?: number; 
+        status?: string;
+        statuses?: string[];
+      } = {};
 
-      // Staff can only see their own orders, admin can see all
+      // Staff can only see their own orders with no filtering allowed
       if (user.role !== "admin") {
+        // Reject any filter params for staff - they can only view their own orders
+        if (req.query.status || req.query.statuses || req.query.propertyId || req.query.userId || req.query.excludeUserId) {
+          return res.status(403).json({ message: "Staff cannot use query filters" });
+        }
         filters.userId = userId;
       }
 
-      if (req.query.propertyId) {
-        filters.propertyId = parseInt(req.query.propertyId as string);
-      }
-      if (req.query.status) {
-        filters.status = req.query.status as string;
+      // Only admin can use filtering query params (userId, excludeUserId, status, statuses, propertyId)
+      if (user.role === "admin") {
+        if (req.query.userId) {
+          filters.userId = req.query.userId as string;
+        }
+        if (req.query.excludeUserId) {
+          filters.excludeUserId = req.query.excludeUserId as string;
+        }
+        if (req.query.statuses) {
+          const statusList = (req.query.statuses as string).split(",").filter(s => s.trim() !== "");
+          if (statusList.length > 0) {
+            filters.statuses = statusList;
+          }
+        }
+        if (req.query.status) {
+          filters.status = req.query.status as string;
+        }
+        if (req.query.propertyId) {
+          filters.propertyId = parseInt(req.query.propertyId as string);
+        }
       }
 
       const orders = await storage.getOrders(filters);
@@ -1379,23 +1404,25 @@ export async function registerRoutes(
       const order = await storage.createOrder(validated);
 
       // Create order items from cart items if provided
-      if (req.body.cartItemIds && Array.isArray(req.body.cartItemIds)) {
+      if (req.body.cartItemIds && Array.isArray(req.body.cartItemIds) && req.body.cartItemIds.length > 0) {
         const cartItems = await storage.getCartItems(userId);
         const selectedItems = cartItems.filter(item => 
           req.body.cartItemIds.includes(item.id)
         );
 
-        const orderItemsData = selectedItems.map(item => ({
-          orderId: order.id,
-          productId: item.productId,
-          productVariantId: item.productVariantId,
-          vendorId: item.product.vendorId,
-          quantity: item.quantity,
-          unitPrice: item.priceAtAdd,
-          unitId: item.unitId,
-          notes: item.notes,
-          purchaseType: item.purchaseType,
-        }));
+        const orderItemsData = selectedItems
+          .filter(item => item.product) // Ensure product exists
+          .map(item => ({
+            orderId: order.id,
+            productId: item.productId,
+            productVariantId: item.productVariantId ?? undefined,
+            vendorId: item.product!.vendorId,
+            quantity: item.quantity,
+            unitPrice: item.product!.basePrice,
+            unitId: item.unitId ?? undefined,
+            notes: item.notes ?? undefined,
+            purchaseType: (item.purchaseType as "one-time" | "restock" | "inventory") || "one-time",
+          }));
 
         if (orderItemsData.length > 0) {
           await storage.createOrderItemsBulk(orderItemsData);
@@ -1405,6 +1432,46 @@ export async function registerRoutes(
         for (const itemId of req.body.cartItemIds) {
           await storage.removeCartItem(itemId);
         }
+      }
+      
+      // Create order items from inline items array if provided (for draft orders)
+      if (req.body.items && Array.isArray(req.body.items) && req.body.items.length > 0) {
+        try {
+          const orderItemsData = req.body.items.map((item: any) => {
+            // Validate unitPrice is numeric before converting to string
+            const numericPrice = parseFloat(item.unitPrice);
+            if (isNaN(numericPrice) || numericPrice < 0) {
+              throw new Error("unitPrice must be a valid positive number");
+            }
+            
+            // Validate each item
+            const validated = insertOrderItemSchema.omit({ orderId: true }).parse({
+              productId: item.productId,
+              vendorId: item.vendorId,
+              quantity: item.quantity,
+              unitPrice: numericPrice.toFixed(2),
+              purchaseType: item.purchaseType || "one-time",
+              productVariantId: item.productVariantId || undefined,
+              unitId: item.unitId || undefined,
+              notes: item.notes || undefined,
+            });
+            return { ...validated, orderId: order.id };
+          });
+
+          await storage.createOrderItemsBulk(orderItemsData);
+        } catch (itemError: any) {
+          // Delete the created order on item validation failure
+          await storage.deleteOrder(order.id);
+          return res.status(400).json({ 
+            message: "Invalid order item data", 
+            error: itemError.message || "Validation failed" 
+          });
+        }
+      }
+      
+      // Handle admin approval on creation
+      if (user.role === "admin" && req.body.status === "approved") {
+        await storage.updateOrderStatus(order.id, "approved", userId);
       }
 
       const fullOrder = await storage.getOrderById(order.id);

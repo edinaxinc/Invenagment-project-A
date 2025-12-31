@@ -1,28 +1,101 @@
 import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { useCart } from "@/contexts/CartContext";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { useCart, type CartItem } from "@/contexts/CartContext";
 import { CartItemCard } from "./CartItemCard";
 import { CheckoutModal } from "./CheckoutModal";
-import { ShoppingCart, Trash2 } from "lucide-react";
+import { ShoppingCart, Trash2, Save, Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Property } from "@shared/models/properties";
 
 interface CartDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
+function getItemPrice(item: CartItem): number {
+  const basePrice = parseFloat(item.product.basePrice);
+  const adjustment = item.variant ? parseFloat(item.variant.priceAdjustment || "0") : 0;
+  return basePrice + adjustment;
+}
+
 export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
   const { items, clearCart, getTotal, getItemCount } = useCart();
+  const { toast } = useToast();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [showDraftSave, setShowDraftSave] = useState(false);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<number | null>(null);
+
+  const { data: properties = [] } = useQuery<Property[]>({
+    queryKey: ["/api/properties"],
+  });
 
   const itemCount = getItemCount();
   const total = getTotal();
 
+  const saveDraftMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedPropertyId) {
+        throw new Error("Please select a property");
+      }
+
+      const orderItems = items.map((item) => ({
+        productId: item.product.id,
+        productVariantId: item.variant?.id,
+        vendorId: item.product.vendorId,
+        unitId: item.unitId,
+        quantity: item.quantity,
+        unitPrice: getItemPrice(item).toString(),
+        purchaseType: item.purchaseType,
+        notes: item.notes,
+      }));
+
+      return apiRequest("POST", "/api/orders", {
+        propertyId: selectedPropertyId,
+        status: "draft",
+        items: orderItems,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      clearCart();
+      onOpenChange(false);
+      setShowDraftSave(false);
+      toast({
+        title: "Draft Saved",
+        description: "Your order has been saved as a draft.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save draft.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCheckout = () => {
     onOpenChange(false);
     setCheckoutOpen(true);
+  };
+
+  const handleSaveDraft = () => {
+    if (!selectedPropertyId) {
+      toast({
+        title: "Property Required",
+        description: "Please select a property for this draft.",
+        variant: "destructive",
+      });
+      return;
+    }
+    saveDraftMutation.mutate();
   };
 
   return (
@@ -81,14 +154,71 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                     ${total.toFixed(2)}
                   </span>
                 </div>
-                <Button
-                  className="w-full"
-                  size="lg"
-                  onClick={handleCheckout}
-                  data-testid="button-checkout"
-                >
-                  Proceed to Checkout
-                </Button>
+
+                {showDraftSave && (
+                  <div className="space-y-2 w-full">
+                    <Label htmlFor="draft-property">Select Property for Draft</Label>
+                    <Select
+                      value={selectedPropertyId?.toString() || ""}
+                      onValueChange={(value) => setSelectedPropertyId(parseInt(value))}
+                    >
+                      <SelectTrigger id="draft-property" data-testid="select-draft-property">
+                        <SelectValue placeholder="Select a property" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {properties.map((property) => (
+                          <SelectItem key={property.id} value={property.id.toString()}>
+                            {property.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                <div className="flex gap-2 w-full">
+                  {!showDraftSave ? (
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setShowDraftSave(true)}
+                      data-testid="button-save-draft-toggle"
+                    >
+                      <Save className="h-4 w-4 mr-2" />
+                      Save as Draft
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        onClick={() => setShowDraftSave(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        className="flex-1"
+                        onClick={handleSaveDraft}
+                        disabled={saveDraftMutation.isPending || !selectedPropertyId}
+                        data-testid="button-save-draft-confirm"
+                      >
+                        {saveDraftMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                        Save Draft
+                      </Button>
+                    </>
+                  )}
+                </div>
+
+                {!showDraftSave && (
+                  <Button
+                    className="w-full"
+                    size="lg"
+                    onClick={handleCheckout}
+                    data-testid="button-checkout"
+                  >
+                    Proceed to Checkout
+                  </Button>
+                )}
               </SheetFooter>
             </>
           )}

@@ -250,8 +250,10 @@ export interface IStorage {
 
 export interface OrderFilters {
   userId?: string;
+  excludeUserId?: string;
   propertyId?: number;
   status?: string;
+  statuses?: string[];
   vendorId?: number;
   dateFrom?: Date;
   dateTo?: Date;
@@ -1441,11 +1443,17 @@ export class DatabaseStorage implements IStorage {
     if (filters.userId) {
       conditions.push(eq(orders.userId, filters.userId));
     }
+    if (filters.excludeUserId) {
+      conditions.push(sql`${orders.userId} != ${filters.excludeUserId}`);
+    }
     if (filters.propertyId) {
       conditions.push(eq(orders.propertyId, filters.propertyId));
     }
     if (filters.status) {
       conditions.push(eq(orders.status, filters.status));
+    }
+    if (filters.statuses && filters.statuses.length > 0) {
+      conditions.push(sql`${orders.status} IN (${sql.join(filters.statuses.map(s => sql`${s}`), sql`, `)})`);
     }
     if (filters.dateFrom) {
       conditions.push(sql`${orders.createdAt} >= ${filters.dateFrom}`);

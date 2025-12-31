@@ -16,8 +16,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useCart, type CartItem } from "@/contexts/CartContext";
+import { useAuth } from "@/hooks/use-auth";
+import { useAdminView } from "@/contexts/AdminViewContext";
 import { CartItemCard } from "./CartItemCard";
-import { ShoppingCart, Loader2, Store, Package, DollarSign, AlertCircle } from "lucide-react";
+import { ShoppingCart, Loader2, Store, Package, DollarSign, AlertCircle, Send, FileCheck } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Property } from "@shared/models/properties";
 
@@ -38,10 +40,14 @@ function getItemKey(item: CartItem): string {
 
 export function CheckoutModal({ open, onOpenChange }: CheckoutModalProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const { isAdminView } = useAdminView();
   const { items, getTotal, clearCart } = useCart();
   const [selectedPropertyId, setSelectedPropertyId] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isAdmin = user?.role === "admin" && isAdminView;
 
   const { data: properties = [] } = useQuery<Property[]>({
     queryKey: ["/api/properties"],
@@ -81,6 +87,7 @@ export function CheckoutModal({ open, onOpenChange }: CheckoutModalProps) {
       return apiRequest("POST", "/api/orders", {
         propertyId: selectedPropertyId,
         notes,
+        status: isAdmin ? "approved" : "pending",
         items: orderItems,
       });
     },
@@ -89,8 +96,10 @@ export function CheckoutModal({ open, onOpenChange }: CheckoutModalProps) {
       clearCart();
       onOpenChange(false);
       toast({
-        title: "Order Submitted",
-        description: "Your order has been submitted for approval.",
+        title: isAdmin ? "Order Placed" : "Request Submitted",
+        description: isAdmin 
+          ? "Your order has been placed and approved."
+          : "Your purchase request has been submitted for approval.",
       });
     },
     onError: (error: Error) => {
@@ -138,7 +147,9 @@ export function CheckoutModal({ open, onOpenChange }: CheckoutModalProps) {
             Checkout
           </DialogTitle>
           <DialogDescription>
-            Review your order before submitting for approval
+            {isAdmin 
+              ? "Review and place your order" 
+              : "Review your order before submitting for approval"}
           </DialogDescription>
         </DialogHeader>
 
@@ -237,7 +248,9 @@ export function CheckoutModal({ open, onOpenChange }: CheckoutModalProps) {
                 <div className="p-3 bg-muted/50 rounded-lg flex items-start gap-2 text-sm">
                   <AlertCircle className="h-4 w-4 mt-0.5 text-muted-foreground flex-shrink-0" />
                   <p className="text-muted-foreground">
-                    Your order will be submitted for admin approval. You will be notified once it has been reviewed.
+                    {isAdmin 
+                      ? "As an admin, your order will be automatically approved and processed."
+                      : "Your order will be submitted for admin approval. You will be notified once it has been reviewed."}
                   </p>
                 </div>
               </div>
@@ -261,7 +274,17 @@ export function CheckoutModal({ open, onOpenChange }: CheckoutModalProps) {
                 data-testid="button-submit-order"
               >
                 {isSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Submit Order
+                {isAdmin ? (
+                  <>
+                    <FileCheck className="h-4 w-4 mr-2" />
+                    Place Order
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-4 w-4 mr-2" />
+                    Send Purchase Request
+                  </>
+                )}
               </Button>
             </DialogFooter>
           </>

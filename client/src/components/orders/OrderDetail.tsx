@@ -25,9 +25,10 @@ interface OrderDetailProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isAdmin?: boolean;
+  showReceiving?: boolean;
 }
 
-export function OrderDetail({ order, open, onOpenChange, isAdmin = false }: OrderDetailProps) {
+export function OrderDetail({ order, open, onOpenChange, isAdmin = false, showReceiving = false }: OrderDetailProps) {
   const { toast } = useToast();
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectInput, setShowRejectInput] = useState(false);
@@ -115,7 +116,7 @@ export function OrderDetail({ order, open, onOpenChange, isAdmin = false }: Orde
                   <Calendar className="h-3 w-3" /> Created
                 </p>
                 <p className="text-sm font-medium">
-                  {format(new Date(order.createdAt), "MMM d, yyyy h:mm a")}
+                  {order.createdAt ? format(new Date(order.createdAt), "MMM d, yyyy h:mm a") : "N/A"}
                 </p>
               </div>
               <div className="space-y-1">
@@ -173,8 +174,11 @@ export function OrderDetail({ order, open, onOpenChange, isAdmin = false }: Orde
                 <VendorGroup
                   key={vendorId}
                   vendorId={parseInt(vendorId)}
+                  orderId={order.id}
                   vendorName={vendorName}
                   items={items}
+                  showReceiving={showReceiving && ["approved", "processing", "shipped", "partial_received"].includes(order.status)}
+                  isAdmin={isAdmin}
                 />
               ))}
             </div>
