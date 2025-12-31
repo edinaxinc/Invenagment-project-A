@@ -1,0 +1,334 @@
+## PROMPT 5: Complete Properties & Units Section
+
+```
+Now build the complete Properties & Units section.
+
+Reference the README for full requirements.
+
+---
+
+**CRITICAL INTEGRATION:**
+
+The Users section (Prompt 2) has "Assign Properties" that shows "No properties yet." NOW we must:
+1. Create the properties and units tables
+2. Update Users section so property assignment works
+3. Create sample properties for testing
+
+---
+
+**PART 1: DATABASE TABLES**
+
+Generate Supabase SQL for:
+
+1. `properties` - Property details
+2. `units` - Units within properties
+3. `product_usage` - Track product usage by property/unit
+
+Include:
+- Foreign keys
+- RLS policies (admin sees all, staff sees assigned properties)
+- Update unit_count trigger
+
+**Create 3 sample properties:**
+- "Downtown Apartments" - "123 Main St, Atlanta, GA 30301"
+- "Riverside Complex" - "456 River Rd, Atlanta, GA 30302"
+- "Hillside Towers" - "789 Hill Ave, Atlanta, GA 30303"
+
+---
+
+**PART 2: ADMIN VIEW - PROPERTIES LIST**
+
+**Layout:**
+```
++------------------------------------------------------------------+
+| Properties & Units                              [+ Add Property]  |
++------------------------------------------------------------------+
+| [🔍 Search...]                             [Card ☐] [List ☐]     |
++------------------------------------------------------------------+
+```
+
+**PropertyCard:**
+```
++-------------------------+
+| 🏢 Downtown Apartments  |
+| 123 Main St             |
+| Atlanta, GA 30301       |
+|                         |
+| Units: 24 | Staff: 3    |
+| Storage Rooms: 2        |
+|                         |
+| [View] [Edit] [Delete]  |
++-------------------------+
+```
+
+Click "View" or card → Property Detail Page
+
+---
+
+**PART 3: ADD/EDIT PROPERTY MODAL**
+
+Fields:
+| Field | Type |
+|-------|------|
+| Property Name | Required |
+| Address | Text |
+| City | Text |
+| State | Dropdown |
+| ZIP Code | Text |
+| Phone | Tel |
+| Email | Email |
+| Notes | Textarea |
+
+Save/Cancel buttons with loading states.
+
+---
+
+**PART 4: PROPERTY DETAIL PAGE**
+
+Navigate to `/properties/:id`
+
+**Header:**
+```
++------------------------------------------------------------------+
+| ← Back to Properties                                              |
+| 🏢 Downtown Apartments                          [Edit] [Delete]   |
+| 123 Main Street, Atlanta, GA 30301                                |
+| 📞 (404) 555-1234  |  ✉️ downtown@company.com                     |
++------------------------------------------------------------------+
+```
+
+**Four Tabs:**
+```
+[Units] [Staff] [Product Usage] [Storage Rooms]
+```
+
+---
+
+**TAB 1: UNITS**
+
+```
++------------------------------------------------------------------+
+| Units (24)                                         [+ Add Unit]   |
++------------------------------------------------------------------+
+| [🔍 Search...]                                                    |
++------------------------------------------------------------------+
+| Unit  | Layout      | Floor | Beds | Baths | Sq Ft | Actions     |
++-------+-------------+-------+------+-------+-------+-------------+
+| 1A    | Standard    | 1     | 2    | 1     | 850   | [✏️][🗑️]    |
+| 1B    | Corner Unit | 1     | 2    | 1.5   | 950   | [✏️][🗑️]    |
++------------------------------------------------------------------+
+```
+
+Click row → Unit Detail Modal
+
+**Add/Edit Unit Modal:**
+| Field | Type |
+|-------|------|
+| Unit Name/Number | Required (e.g., "5B") |
+| Layout Type | Dropdown: Standard, Corner Unit, Penthouse, Studio |
+| Floor | Number |
+| Bedrooms | Number |
+| Bathrooms | Decimal (e.g., 1.5) |
+| Square Feet | Number |
+| Notes | Textarea |
+
+**Unit Detail Modal:**
+- All unit info
+- Product usage history for this unit
+- Unit-specific products assigned to this unit
+
+---
+
+**TAB 2: STAFF**
+
+```
++------------------------------------------------------------------+
+| Assigned Staff (3)                                                |
++------------------------------------------------------------------+
+| Name           | Email                 | Role    | Actions        |
++----------------+-----------------------+---------+----------------+
+| John Smith     | john@company.com      | Staff   | [View Profile] |
+| Jane Doe       | jane@company.com      | Staff   | [View Profile] |
++------------------------------------------------------------------+
+| To assign more staff, go to Users section.                        |
++------------------------------------------------------------------+
+```
+
+- Shows users with this property in their property_ids
+- "View Profile" opens user detail modal or navigates to Users
+- Note at bottom about assigning in Users section
+
+---
+
+**TAB 3: PRODUCT USAGE**
+
+```
++------------------------------------------------------------------+
+| Product Usage History                                             |
++------------------------------------------------------------------+
+| Filter: [All Time ▼] [All Units ▼] [All Types ▼]                 |
++------------------------------------------------------------------+
+| Date       | Product         | Unit | Type      | By             |
++------------+-----------------+------+-----------+----------------+
+| Dec 20     | Kitchen Faucet  | 5B   | Installed | John Smith     |
+| Dec 18     | Light Fixture   | 2A   | Replaced  | Jane Doe       |
++------------------------------------------------------------------+
+| [Export CSV]                                                      |
++------------------------------------------------------------------+
+```
+
+- Filters: Date range, Unit, Usage type
+- Export to CSV
+- Data populated when orders complete (Prompt 6)
+
+---
+
+**TAB 4: STORAGE ROOMS**
+
+```
++------------------------------------------------------------------+
+| Storage Rooms (2)                                                 |
++------------------------------------------------------------------+
+| This property has 2 storage rooms with inventory.                |
+|                                                                   |
+| [View in Inventory Section →]                                     |
++------------------------------------------------------------------+
+| Room Name        | Location     | Items | Last Updated           |
++------------------+--------------+-------+------------------------+
+| Main Storage     | Basement B1  | 145   | Dec 20, 2025           |
+| Maintenance Room | Floor 1      | 32    | Dec 18, 2025           |
++------------------------------------------------------------------+
+```
+
+- Summary only (full management in Inventory - Prompt 7)
+- Link to Inventory section filtered to this property
+- Clicking room links to Inventory section
+
+---
+
+**PART 5: STAFF VIEW**
+
+**If staff has ONE property:**
+- Go directly to Property Detail Page (skip list)
+- See all 4 tabs
+
+**If staff has MULTIPLE properties:**
+- Show property list with only their assigned properties
+- Click to view detail
+
+**Staff Restrictions:**
+- Can add/edit units with `can_modify_storage_locations` permission
+- Can view Staff tab but not modify
+- Cannot delete properties
+
+---
+
+**PART 6: INTEGRATE WITH USERS**
+
+Update the Users section from Prompt 2:
+
+**Assign Properties Modal now works:**
+```typescript
+// Fetch all properties
+const { data: properties } = await supabase
+  .from('properties')
+  .select('id, name')
+  .eq('is_deleted', false);
+
+// Show multi-select dropdown
+// On save, update user.property_ids
+```
+
+**After assignment:**
+- User moves from Unassigned to Assigned tab
+- User can now access their assigned properties
+
+---
+
+**PART 7: DELETE BEHAVIOR**
+
+**Delete Property:**
+```
++------------------------------------------------------------------+
+| Delete Property                                                   |
++------------------------------------------------------------------+
+| Are you sure you want to delete "Downtown Apartments"?            |
+|                                                                   |
+| ⚠️ This will also affect:                                        |
+| • 24 units in this property                                      |
+| • 3 staff assignments                                            |
+| • 145 inventory items                                            |
+|                                                                   |
+| This can be undone from Settings > Deleted Items.                 |
++------------------------------------------------------------------+
+```
+
+Soft delete - set is_deleted = true
+
+**Delete Unit:**
+Simple confirmation, soft delete
+
+---
+
+**PART 8: SUPABASE QUERIES**
+
+Create `/src/lib/properties.ts`:
+```typescript
+// Properties
+export const getProperties = async (userId?: string) => { ... }
+export const getPropertyById = async (id: string) => { ... }
+export const createProperty = async (property: CreatePropertyInput) => { ... }
+export const updateProperty = async (id: string, updates: Partial<Property>) => { ... }
+export const deleteProperty = async (id: string) => { ... }
+
+// Units
+export const getUnits = async (propertyId: string) => { ... }
+export const getUnitById = async (id: string) => { ... }
+export const createUnit = async (unit: CreateUnitInput) => { ... }
+export const updateUnit = async (id: string, updates: Partial<Unit>) => { ... }
+export const deleteUnit = async (id: string) => { ... }
+
+// Product Usage
+export const getProductUsage = async (filters: UsageFilters) => { ... }
+export const recordProductUsage = async (usage: CreateUsageInput) => { ... }
+
+// Staff by Property
+export const getStaffByProperty = async (propertyId: string) => { ... }
+```
+
+---
+
+**PART 9: REUSABLE COMPONENTS**
+
+1. **PropertyCard** - Property summary card
+2. **PropertyDetail** - Full property detail page
+3. **UnitTable** - Table of units with actions
+4. **UnitDetailModal** - Unit information
+5. **ProductUsageTable** - Usage history with filters
+6. **StaffList** - List of assigned staff
+
+---
+
+**AFTER THIS PROMPT IS COMPLETE:**
+
+- [ ] Properties and units tables created
+- [ ] 3 sample properties exist
+- [ ] Admin sees all properties in card/list view
+- [ ] Search and view toggle work
+- [ ] Add/Edit property works
+- [ ] Property detail page with 4 tabs works
+- [ ] Units tab: Full CRUD functionality
+- [ ] Staff tab: Shows assigned users
+- [ ] Product Usage tab: Shows history (empty until orders)
+- [ ] Storage Rooms tab: Shows summary with link to Inventory
+- [ ] Staff sees only assigned properties
+- [ ] Staff can edit units with permission
+- [ ] Delete shows warning about affected items
+- [ ] Soft delete works
+- [ ] Users > Assign Properties NOW WORKS
+- [ ] Users can be assigned to properties
+- [ ] Users move from Unassigned to Assigned tab
+- [ ] Dark mode works on all components
+
+Let's start with the database schema and then build the UI.
+```
