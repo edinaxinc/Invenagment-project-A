@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
   DialogContent,
@@ -37,7 +38,7 @@ import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Category, Vendor, Product, ProductWithRelations } from "@shared/models/products";
+import type { Category, Vendor, ProductWithRelations } from "@shared/models/products";
 
 const productFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -63,8 +64,18 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
   const [newImageUrl, setNewImageUrl] = useState("");
   const [hasVariants, setHasVariants] = useState(false);
   const [addAlternate, setAddAlternate] = useState(false);
-    const [selectedAlternateId, setSelectedAlternateId] = useState<number | null>(null);
+  const [alternateOption, setAlternateOption] = useState<"existing" | "new">("existing");
+  const [selectedAlternateId, setSelectedAlternateId] = useState<number | null>(null);
   const [alternateOpen, setAlternateOpen] = useState(true);
+
+  const [altName, setAltName] = useState("");
+  const [altSku, setAltSku] = useState("");
+  const [altDescription, setAltDescription] = useState("");
+  const [altVendorId, setAltVendorId] = useState<number | null>(null);
+  const [altBasePrice, setAltBasePrice] = useState("");
+  const [altImages, setAltImages] = useState<string[]>([]);
+  const [altNewImageUrl, setAltNewImageUrl] = useState("");
+  const [altHasVariants, setAltHasVariants] = useState(false);
 
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
@@ -106,6 +117,7 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
       setHasVariants(editingProduct.hasVariants ?? false);
       setAddAlternate(!!editingProduct.alternateProductId);
       setSelectedAlternateId(editingProduct.alternateProductId ?? null);
+      setAlternateOption(editingProduct.alternateProductId ? "existing" : "existing");
     } else {
       form.reset({
         name: "",
@@ -120,8 +132,21 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
       setHasVariants(false);
       setAddAlternate(false);
       setSelectedAlternateId(null);
+      setAlternateOption("existing");
+      resetAlternateForm();
     }
   }, [editingProduct, open, form]);
+
+  const resetAlternateForm = () => {
+    setAltName("");
+    setAltSku("");
+    setAltDescription("");
+    setAltVendorId(null);
+    setAltBasePrice("");
+    setAltImages([]);
+    setAltNewImageUrl("");
+    setAltHasVariants(false);
+  };
 
   const createMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
@@ -156,6 +181,8 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     setHasVariants(false);
     setAddAlternate(false);
     setSelectedAlternateId(null);
+    setAlternateOption("existing");
+    resetAlternateForm();
     onClose();
   };
 
@@ -174,14 +201,86 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     setImages(images.filter((_, i) => i !== index));
   };
 
-  const onSubmit = (data: ProductFormData) => {
+  const addAltImage = () => {
+    const url = altNewImageUrl.trim();
+    if (!url) {
+      toast({ title: "Please enter an image URL first", variant: "destructive" });
+      return;
+    }
+    setAltImages([...altImages, url]);
+    setAltNewImageUrl("");
+    toast({ title: "Image added" });
+  };
+
+  const removeAltImage = (index: number) => {
+    setAltImages(altImages.filter((_, i) => i !== index));
+  };
+
+  const validateAlternateForm = (): boolean => {
+    if (!altName.trim()) {
+      toast({ title: "Alternate product name is required", variant: "destructive" });
+      return false;
+    }
+    if (!altSku.trim()) {
+      toast({ title: "Alternate product SKU is required", variant: "destructive" });
+      return false;
+    }
+    if (!altVendorId) {
+      toast({ title: "Alternate product vendor is required", variant: "destructive" });
+      return false;
+    }
+    if (!altBasePrice.trim()) {
+      toast({ title: "Alternate product price is required", variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
+  const onSubmit = async (data: ProductFormData) => {
+    let alternateProductId: number | null = null;
+
+    if (addAlternate) {
+      if (alternateOption === "existing") {
+        if (!selectedAlternateId) {
+          toast({ title: "Please select an alternate product", variant: "destructive" });
+          return;
+        }
+        alternateProductId = selectedAlternateId;
+      } else if (alternateOption === "new") {
+        if (!validateAlternateForm()) return;
+
+        try {
+          const altProductData = {
+            name: altName.trim(),
+            sku: altSku.trim(),
+            description: altDescription.trim() || null,
+            vendorId: altVendorId,
+            basePrice: altBasePrice,
+            accessType: "general",
+            images: altImages.length > 0 ? altImages : null,
+            hasVariants: altHasVariants,
+            categoryId: null,
+            alternateProductId: null,
+          };
+
+          const response = await apiRequest("POST", "/api/products", altProductData);
+          const createdAlt = await response.json() as { id: number };
+          alternateProductId = createdAlt.id;
+          toast({ title: "Alternate product created" });
+        } catch {
+          toast({ title: "Failed to create alternate product", variant: "destructive" });
+          return;
+        }
+      }
+    }
+
     const submitData = {
       ...data,
       basePrice: data.basePrice,
       categoryId: data.categoryId || null,
       images: images.length > 0 ? images : null,
       hasVariants,
-      alternateProductId: addAlternate && alternateOption === "existing" ? selectedAlternateId : null,
+      alternateProductId,
     };
 
     if (editingProduct) {
@@ -486,31 +585,167 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
                   </div>
 
                   {addAlternate && (
-                    <div className="space-y-3">
-                      <p className="text-xs text-muted-foreground">
-                        Select a product to use as alternate when this one is out of stock:
-                      </p>
-                      <Select
-                        value={selectedAlternateId?.toString() || ""}
-                        onValueChange={(v) => setSelectedAlternateId(parseInt(v))}
+                    <div className="space-y-4">
+                      <RadioGroup
+                        value={alternateOption}
+                        onValueChange={(v) => setAlternateOption(v as "existing" | "new")}
+                        className="space-y-2"
                       >
-                        <SelectTrigger data-testid="select-alternate-product">
-                          <SelectValue placeholder="Select alternate product..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableAlternates.length === 0 ? (
-                            <div className="p-2 text-sm text-muted-foreground text-center">
-                              No other products available
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="existing" id="alt-existing" data-testid="radio-alternate-existing" />
+                          <Label htmlFor="alt-existing">Select existing product</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="new" id="alt-new" data-testid="radio-alternate-new" />
+                          <Label htmlFor="alt-new">Create new alternate product</Label>
+                        </div>
+                      </RadioGroup>
+
+                      {alternateOption === "existing" && (
+                        <Select
+                          value={selectedAlternateId?.toString() || ""}
+                          onValueChange={(v) => setSelectedAlternateId(parseInt(v))}
+                        >
+                          <SelectTrigger data-testid="select-alternate-product">
+                            <SelectValue placeholder="Search products..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableAlternates.length === 0 ? (
+                              <div className="p-2 text-sm text-muted-foreground text-center">
+                                No other products available
+                              </div>
+                            ) : (
+                              availableAlternates.map((product) => (
+                                <SelectItem key={product.id} value={product.id.toString()}>
+                                  {product.name} - ${product.basePrice}
+                                </SelectItem>
+                              ))
+                            )}
+                          </SelectContent>
+                        </Select>
+                      )}
+
+                      {alternateOption === "new" && (
+                        <div className="space-y-3 p-3 border rounded-md bg-muted/20">
+                          <div>
+                            <Label className="text-xs">Product Name *</Label>
+                            <Input
+                              value={altName}
+                              onChange={(e) => setAltName(e.target.value)}
+                              placeholder="Enter alternate product name"
+                              data-testid="input-alt-name"
+                            />
+                          </div>
+
+                          <div>
+                            <Label className="text-xs">SKU *</Label>
+                            <Input
+                              value={altSku}
+                              onChange={(e) => setAltSku(e.target.value)}
+                              placeholder="Enter SKU"
+                              data-testid="input-alt-sku"
+                            />
+                          </div>
+
+                          <div>
+                            <Label className="text-xs">Description</Label>
+                            <Textarea
+                              value={altDescription}
+                              onChange={(e) => setAltDescription(e.target.value)}
+                              placeholder="Enter description"
+                              rows={2}
+                              data-testid="input-alt-description"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Vendor *</Label>
+                              <Select
+                                value={altVendorId?.toString() || ""}
+                                onValueChange={(v) => setAltVendorId(parseInt(v))}
+                              >
+                                <SelectTrigger data-testid="select-alt-vendor">
+                                  <SelectValue placeholder="Select vendor" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {vendors.map((vendor) => (
+                                    <SelectItem key={vendor.id} value={vendor.id.toString()}>
+                                      {vendor.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             </div>
-                          ) : (
-                            availableAlternates.map((product) => (
-                              <SelectItem key={product.id} value={product.id.toString()}>
-                                {product.name} - ${product.basePrice}
-                              </SelectItem>
-                            ))
-                          )}
-                        </SelectContent>
-                      </Select>
+
+                            <div>
+                              <Label className="text-xs">Base Price *</Label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={altBasePrice}
+                                onChange={(e) => setAltBasePrice(e.target.value)}
+                                placeholder="0.00"
+                                data-testid="input-alt-price"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <Label className="text-xs">Images</Label>
+                            <div className="flex gap-2 mt-1">
+                              <Input
+                                value={altNewImageUrl}
+                                onChange={(e) => setAltNewImageUrl(e.target.value)}
+                                placeholder="Enter image URL"
+                                className="text-xs"
+                                data-testid="input-alt-image-url"
+                                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addAltImage())}
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={addAltImage}
+                                data-testid="button-add-alt-image"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </Button>
+                            </div>
+                            {altImages.length > 0 && (
+                              <div className="flex gap-1 mt-2 flex-wrap">
+                                {altImages.map((img, index) => (
+                                  <div key={index} className="relative w-10 h-10 rounded overflow-hidden border">
+                                    <img src={img} alt="" className="w-full h-full object-cover" />
+                                    <Button
+                                      type="button"
+                                      variant="destructive"
+                                      size="icon"
+                                      className="absolute top-0 right-0 h-4 w-4"
+                                      onClick={() => removeAltImage(index)}
+                                    >
+                                      <X className="h-2 w-2" />
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <Checkbox
+                              id="alt-has-variants"
+                              checked={altHasVariants}
+                              onCheckedChange={(checked) => setAltHasVariants(!!checked)}
+                              data-testid="checkbox-alt-has-variants"
+                            />
+                            <Label htmlFor="alt-has-variants" className="text-xs">
+                              This alternate has variants
+                            </Label>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
