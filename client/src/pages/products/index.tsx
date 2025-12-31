@@ -3,6 +3,8 @@ import { Switch, Route, Redirect } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdminView } from "@/contexts/AdminViewContext";
+import { useCart } from "@/contexts/CartContext";
+import { useToast } from "@/hooks/use-toast";
 import { TabNavigation, PlaceholderContent } from "@/components/layout";
 import {
   SearchInput,
@@ -45,6 +47,8 @@ const getProductTabs = (isAdmin: boolean) => {
 function ProductsTab() {
   const { user } = useAuth();
   const { isAdminView } = useAdminView();
+  const { addToCart } = useCart();
+  const { toast } = useToast();
   const isAdmin = user?.role === "admin" && isAdminView;
 
   const [search, setSearch] = useState("");
@@ -97,7 +101,11 @@ function ProductsTab() {
   };
 
   const handleAddToCart = (product: ProductWithRelations) => {
-    console.log("Add to cart:", product.name);
+    addToCart(product);
+    toast({
+      title: "Added to cart",
+      description: `${product.name} has been added to your cart.`,
+    });
   };
 
   const filterSections = [
@@ -179,6 +187,7 @@ function ProductsTab() {
               product={product}
               onView={setSelectedProduct}
               onAddToCart={handleAddToCart}
+              showActions={isAdmin}
             />
           ))}
         </div>

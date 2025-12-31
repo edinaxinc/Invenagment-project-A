@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AdminViewProvider, useAdminView } from "@/contexts/AdminViewContext";
+import { CartProvider } from "@/contexts/CartContext";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
@@ -182,10 +183,12 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AdminViewProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Router />
-          </TooltipProvider>
+          <CartProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Router />
+            </TooltipProvider>
+          </CartProvider>
         </AdminViewProvider>
       </ThemeProvider>
     </QueryClientProvider>

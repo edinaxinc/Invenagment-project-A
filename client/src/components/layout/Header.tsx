@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAdminView } from "@/contexts/AdminViewContext";
+import { useCart } from "@/contexts/CartContext";
 import { useToast } from "@/hooks/use-toast";
 import { useSidebar } from "@/components/ui/sidebar";
 import {
@@ -58,12 +59,15 @@ export function Header() {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { isAdminView, toggleAdminView, selectedProperty, setSelectedProperty } = useAdminView();
+  const { items, getItemCount, getTotal, removeFromCart, updateQuantity, clearCart } = useCart();
   const { toggleSidebar, isMobile } = useSidebar();
   const { toast } = useToast();
   
   const [searchOpen, setSearchOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  
+  const cartCount = getItemCount();
 
   const { data: settings } = useQuery<SystemSettings>({
     queryKey: ["/api/settings"],
@@ -150,12 +154,14 @@ export function Header() {
             data-testid="button-cart"
           >
             <ShoppingCart className="h-5 w-5" />
-            <Badge
-              variant="destructive"
-              className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs"
-            >
-              0
-            </Badge>
+            {cartCount > 0 && (
+              <Badge
+                variant="destructive"
+                className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs"
+              >
+                {cartCount > 99 ? "99+" : cartCount}
+              </Badge>
+            )}
           </Button>
 
           {isAdmin && (
@@ -305,12 +311,89 @@ export function Header() {
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <ShoppingCart className="h-5 w-5" />
-              Cart
+              Cart ({cartCount})
             </SheetTitle>
           </SheetHeader>
-          <div className="py-12 text-center text-muted-foreground">
-            Your cart is empty
-          </div>
+          {items.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground">
+              Your cart is empty
+            </div>
+          ) : (
+            <div className="flex flex-col h-[calc(100vh-8rem)]">
+              <div className="flex-1 overflow-y-auto py-4 space-y-4">
+                {items.map((item) => {
+                  const basePrice = parseFloat(item.product.basePrice);
+                  const adjustment = item.variant ? parseFloat(item.variant.priceAdjustment || "0") : 0;
+                  const itemPrice = basePrice + adjustment;
+                  const itemTotal = itemPrice * item.quantity;
+                  
+                  return (
+                    <div
+                      key={`${item.product.id}-${item.variant?.id ?? "base"}`}
+                      className="flex items-start gap-3 p-3 border rounded-md"
+                      data-testid={`cart-item-${item.product.id}`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{item.product.name}</p>
+                        {item.variant && (
+                          <p className="text-xs text-muted-foreground">{item.variant.sku}</p>
+                        )}
+                        <p className="text-sm font-medium mt-1">${itemPrice.toFixed(2)}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => updateQuantity(item.product.id, item.variant?.id, item.quantity - 1)}
+                          data-testid={`button-decrease-${item.product.id}`}
+                        >
+                          -
+                        </Button>
+                        <span className="w-8 text-center text-sm">{item.quantity}</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => updateQuantity(item.product.id, item.variant?.id, item.quantity + 1)}
+                          data-testid={`button-increase-${item.product.id}`}
+                        >
+                          +
+                        </Button>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium text-sm">${itemTotal.toFixed(2)}</p>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs text-destructive h-6 px-2"
+                          onClick={() => removeFromCart(item.product.id, item.variant?.id)}
+                          data-testid={`button-remove-${item.product.id}`}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="border-t pt-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">Total</span>
+                  <span className="font-bold text-lg">${getTotal().toFixed(2)}</span>
+                </div>
+                <Button className="w-full" data-testid="button-checkout">
+                  Proceed to Order
+                </Button>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={clearCart}
+                  data-testid="button-clear-cart"
+                >
+                  Clear Cart
+                </Button>
+              </div>
+            </div>
+          )}
         </SheetContent>
       </Sheet>
 
