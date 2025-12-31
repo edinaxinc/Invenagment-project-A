@@ -1,23 +1,29 @@
 import { Switch, Route, Redirect } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdminView } from "@/contexts/AdminViewContext";
-import { TabNavigation, PlaceholderContent } from "@/components/layout";
+import { TabNavigation } from "@/components/layout";
+import { OrderList } from "@/components/orders";
 
 const adminOrderTabs = [
-  { label: "Staff Orders", path: "" },
-  { label: "Admin Orders", path: "admin" },
+  { label: "Pending Approval", path: "" },
+  { label: "Active Orders", path: "active" },
+  { label: "Order History", path: "history" },
 ];
 
-function StaffOrdersTab() {
-  return <PlaceholderContent title="Staff Orders" />;
+function PendingApprovalTab() {
+  return <OrderList isAdmin={true} />;
 }
 
-function AdminOrdersTab() {
-  return <PlaceholderContent title="Admin Orders" />;
+function ActiveOrdersTab() {
+  return <OrderList isAdmin={true} />;
+}
+
+function OrderHistoryTab() {
+  return <OrderList isAdmin={true} />;
 }
 
 function MyOrdersContent() {
-  return <PlaceholderContent title="My Orders" />;
+  return <OrderList isAdmin={false} />;
 }
 
 export default function OrdersPage() {
@@ -30,6 +36,7 @@ export default function OrdersPage() {
       <div className="flex flex-col h-full">
         <div className="px-6 pt-6 pb-4">
           <h1 className="text-2xl font-bold">My Orders</h1>
+          <p className="text-muted-foreground">View and track your orders</p>
         </div>
         <div className="flex-1 overflow-auto p-6">
           <MyOrdersContent />
@@ -41,15 +48,17 @@ export default function OrdersPage() {
   return (
     <div className="flex flex-col h-full">
       <div className="px-6 pt-6 pb-4">
-        <h1 className="text-2xl font-bold">Orders</h1>
+        <h1 className="text-2xl font-bold">Order Management</h1>
+        <p className="text-muted-foreground">Review and manage all orders</p>
       </div>
 
       <TabNavigation tabs={adminOrderTabs} basePath="/orders" isAdmin={true} />
 
       <div className="flex-1 overflow-auto p-6">
         <Switch>
-          <Route path="/orders" component={StaffOrdersTab} />
-          <Route path="/orders/admin" component={AdminOrdersTab} />
+          <Route path="/orders" component={PendingApprovalTab} />
+          <Route path="/orders/active" component={ActiveOrdersTab} />
+          <Route path="/orders/history" component={OrderHistoryTab} />
           <Route>
             <Redirect to="/orders" />
           </Route>
