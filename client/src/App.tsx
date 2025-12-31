@@ -37,41 +37,20 @@ function LoadingState() {
   );
 }
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, isDeactivated, deactivatedMessage } = useAuth();
-  const [location, setLocation] = useLocation();
-
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated && !isDeactivated && location !== "/") {
-      setLocation("/");
-    }
-  }, [isLoading, isAuthenticated, isDeactivated, location, setLocation]);
-
-  if (isLoading) {
-    return <LoadingState />;
-  }
-
-  if (isDeactivated) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="max-w-md p-8 text-center space-y-4">
-          <h1 className="text-2xl font-bold text-destructive">Account Deactivated</h1>
-          <p className="text-muted-foreground">
-            {deactivatedMessage || "Your account has been deactivated. Please contact an administrator."}
-          </p>
-          <a href="/api/logout" className="text-primary hover:underline">
-            Return to Home
-          </a>
-        </div>
+function DeactivatedMessage({ message }: { message?: string }) {
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="max-w-md p-8 text-center space-y-4">
+        <h1 className="text-2xl font-bold text-destructive">Account Deactivated</h1>
+        <p className="text-muted-foreground">
+          {message || "Your account has been deactivated. Please contact an administrator."}
+        </p>
+        <a href="/api/logout" className="text-primary hover:underline">
+          Return to Home
+        </a>
       </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return null;
-  }
-
-  return <>{children}</>;
+    </div>
+  );
 }
 
 function AdminOnlyRoute({ children }: { children: React.ReactNode }) {
@@ -174,17 +153,28 @@ function AuthenticatedRouter() {
 }
 
 function Router() {
-  return (
-    <Switch>
-      <Route path="/:rest*">
-        <ProtectedRoute>
-          <AuthenticatedRouter />
-        </ProtectedRoute>
-      </Route>
-      <Route path="/" component={LandingPage} />
-      <Route component={NotFound} />
-    </Switch>
-  );
+  const [location, setLocation] = useLocation();
+  const { isAuthenticated, isLoading, isDeactivated, deactivatedMessage } = useAuth();
+  
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated && !isDeactivated && location !== "/") {
+      setLocation("/");
+    }
+  }, [isLoading, isAuthenticated, isDeactivated, location, setLocation]);
+  
+  if (isLoading) {
+    return <LoadingState />;
+  }
+  
+  if (isDeactivated) {
+    return <DeactivatedMessage message={deactivatedMessage} />;
+  }
+  
+  if (!isAuthenticated) {
+    return <LandingPage />;
+  }
+  
+  return <AuthenticatedRouter />;
 }
 
 function App() {
