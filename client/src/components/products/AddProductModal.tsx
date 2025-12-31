@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
   DialogContent,
@@ -64,8 +63,7 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
   const [newImageUrl, setNewImageUrl] = useState("");
   const [hasVariants, setHasVariants] = useState(false);
   const [addAlternate, setAddAlternate] = useState(false);
-  const [alternateOption, setAlternateOption] = useState<"existing" | "new">("existing");
-  const [selectedAlternateId, setSelectedAlternateId] = useState<number | null>(null);
+    const [selectedAlternateId, setSelectedAlternateId] = useState<number | null>(null);
   const [alternateOpen, setAlternateOpen] = useState(true);
 
   const { data: categories = [] } = useQuery<Category[]>({
@@ -162,10 +160,14 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
   };
 
   const addImage = () => {
-    if (newImageUrl.trim()) {
-      setImages([...images, newImageUrl.trim()]);
-      setNewImageUrl("");
+    const url = newImageUrl.trim();
+    if (!url) {
+      toast({ title: "Please enter an image URL first", variant: "destructive" });
+      return;
     }
+    setImages([...images, url]);
+    setNewImageUrl("");
+    toast({ title: "Image added" });
   };
 
   const removeImage = (index: number) => {
@@ -484,47 +486,31 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
                   </div>
 
                   {addAlternate && (
-                    <div className="space-y-4">
-                      <RadioGroup
-                        value={alternateOption}
-                        onValueChange={(v) => setAlternateOption(v as "existing" | "new")}
+                    <div className="space-y-3">
+                      <p className="text-xs text-muted-foreground">
+                        Select a product to use as alternate when this one is out of stock:
+                      </p>
+                      <Select
+                        value={selectedAlternateId?.toString() || ""}
+                        onValueChange={(v) => setSelectedAlternateId(parseInt(v))}
                       >
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="existing" id="existing" />
-                          <Label htmlFor="existing">Select existing product</Label>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="new" id="new" />
-                          <Label htmlFor="new">Create new alternate product</Label>
-                        </div>
-                      </RadioGroup>
-
-                      {alternateOption === "existing" && (
-                        <Select
-                          value={selectedAlternateId?.toString() || ""}
-                          onValueChange={(v) => setSelectedAlternateId(parseInt(v))}
-                        >
-                          <SelectTrigger data-testid="select-alternate-product">
-                            <SelectValue placeholder="Search products..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {availableAlternates.map((product) => (
+                        <SelectTrigger data-testid="select-alternate-product">
+                          <SelectValue placeholder="Select alternate product..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableAlternates.length === 0 ? (
+                            <div className="p-2 text-sm text-muted-foreground text-center">
+                              No other products available
+                            </div>
+                          ) : (
+                            availableAlternates.map((product) => (
                               <SelectItem key={product.id} value={product.id.toString()}>
                                 {product.name} - ${product.basePrice}
                               </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-
-                      {alternateOption === "new" && (
-                        <div className="p-3 border rounded-md bg-muted/50">
-                          <p className="text-sm text-muted-foreground">
-                            To create a new alternate product, save this product first, 
-                            then create the alternate product separately and link them.
-                          </p>
-                        </div>
-                      )}
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
                     </div>
                   )}
 
