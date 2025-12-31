@@ -6,7 +6,7 @@ A comprehensive procurement and inventory management system for a property manag
 
 ## Project Status
 
-**Current Phase:** Prompt 3 - Complete Navigation Layout (Complete)
+**Current Phase:** Prompt 5 - Product Management Enhancement (Complete)
 
 ### Completed Features
 
@@ -48,12 +48,48 @@ A comprehensive procurement and inventory management system for a property manag
 - AdminViewContext for admin/staff view toggle
 - Mobile responsive behavior with sidebar drawer and conditional header elements
 
+#### Prompt 4 (Complete)
+- Database tables: products, product_variants, categories, vendors, bundles, bundle_items, product_requests
+- Full CRUD API for products, variants, categories, vendors, bundles
+- Products page with grid/list views, filters, search
+- ProductCard and ProductListItem reusable components
+- ImageSlider for product images
+- Collapsible FilterPanel component
+- Categories tab with color badges and product counts
+- Vendors tab with contact info and PO settings
+- Variants tab showing all product variants
+- Bundles tab with bundle management
+- Product Requests tab (staff can request new products)
+- Alternate product linking between products
+
+#### Prompt 5 (Complete)
+- SKU field added to products schema
+- Products tab is now pure shopping experience (no admin actions)
+- Product Management tab (admin only) with:
+  - Search, filters, card/list view toggle
+  - Bulk select/delete functionality
+  - Import CSV with template download, preview, duplicate detection by SKU
+  - Export CSV for filtered products
+  - Add Product button with full modal
+- Enhanced AddProductModal with:
+  - Two-column layout (product info left, alternate product right)
+  - SKU field, image upload, variant checkbox
+  - Alternate product selection dropdown
+- Multi-step AddToCartModal:
+  - Step 1: Variant selection (if has variants)
+  - Step 2: Purchase type (one-time/restock/inventory)
+  - Step 3: Property & unit selection with notes
+- CartContext with localStorage persistence
+- Enhanced ProductDetailModal:
+  - Collapsible alternate product section (admin only)
+  - Manage Product button navigates to management tab with edit query param
+- Query parameter navigation for product editing
+
 ### Upcoming Phases
-- Prompt 4: Complete Products section (catalog, variants, vendors, bundles)
-- Prompt 5: Complete Properties & Units section
-- Prompt 6: Complete Orders section (workflow, approvals, POs)
-- Prompt 7: Complete Inventory section (storage, QR codes, withdrawals)
-- Prompt 8: Complete Dashboard, Reports, Alerts, Users, Settings
+- Prompt 6: Complete Properties & Units section
+- Prompt 7: Complete Orders section (workflow, approvals, POs)
+- Prompt 8: Complete Inventory section (storage, QR codes, withdrawals)
+- Prompt 9: Complete Dashboard, Reports, Alerts, Users, Settings
 
 ## Business Logic
 
