@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useAuth } from "@/hooks/use-auth";
 
 const requestFormSchema = z.object({
   productName: z.string().min(1, "Product name is required"),
@@ -33,7 +32,6 @@ type RequestFormData = z.infer<typeof requestFormSchema>;
 
 export function StaffRequestProductForm() {
   const { toast } = useToast();
-  const { user } = useAuth();
 
   const form = useForm<RequestFormData>({
     resolver: zodResolver(requestFormSchema),
@@ -50,10 +48,7 @@ export function StaffRequestProductForm() {
 
   const createMutation = useMutation({
     mutationFn: (data: RequestFormData) =>
-      apiRequest("POST", "/api/product-requests", {
-        ...data,
-        requestedById: user?.id,
-      }),
+      apiRequest("POST", "/api/product-requests", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/product-requests"] });
       toast({ title: "Request submitted successfully" });

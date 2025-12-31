@@ -894,7 +894,9 @@ export async function registerRoutes(
   app.post("/api/product-requests", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
-      const data = { ...req.body, requestedByUserId: userId };
+      // Strip any client-provided security-sensitive fields and set from authenticated user
+      const { requestedByUserId: _ignored, status: _ignoredStatus, ...clientData } = req.body;
+      const data = { ...clientData, requestedByUserId: userId };
       const validated = insertProductRequestSchema.parse(data);
       const request = await storage.createProductRequest(validated);
       res.status(201).json(request);
