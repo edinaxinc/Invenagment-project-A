@@ -99,6 +99,9 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     imageUrl: string;
   }
   const [variantRows, setVariantRows] = useState<VariantRow[]>([]);
+  
+  // New variant value inputs (one per selected type)
+  const [newVariantValueInputs, setNewVariantValueInputs] = useState<Record<number, string>>({});
 
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
@@ -208,6 +211,7 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     setSelectedVariantTypes([]);
     setSelectedVariantValues({});
     setVariantRows([]);
+    setNewVariantValueInputs({});
   };
 
   // Toggle variant type selection
@@ -236,6 +240,55 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
         ...selectedVariantValues,
         [typeId]: currentValues.filter(id => id !== valueId),
       });
+    }
+  };
+
+  // Create a new variant value and add it to the list
+  const createNewVariantValue = async (typeId: number) => {
+    const valueName = (newVariantValueInputs[typeId] || "").trim();
+    if (!valueName) {
+      toast({ title: "Please enter a value name", variant: "destructive" });
+      return;
+    }
+
+    // Check if value already exists
+    const existingValues = variantValuesMap[typeId] || [];
+    if (existingValues.some(v => v.name.toLowerCase() === valueName.toLowerCase())) {
+      toast({ title: "This value already exists", variant: "destructive" });
+      return;
+    }
+
+    try {
+      const response = await apiRequest("POST", "/api/variant-values", {
+        variantTypeId: typeId,
+        name: valueName,
+      });
+      const newValue = await response.json() as VariantValue;
+      
+      // Add to local values map
+      setVariantValuesMap({
+        ...variantValuesMap,
+        [typeId]: [...existingValues, newValue],
+      });
+      
+      // Auto-select the new value
+      setSelectedVariantValues({
+        ...selectedVariantValues,
+        [typeId]: [...(selectedVariantValues[typeId] || []), newValue.id],
+      });
+      
+      // Clear input
+      setNewVariantValueInputs({
+        ...newVariantValueInputs,
+        [typeId]: "",
+      });
+      
+      // Invalidate variant values query so Variants tab gets updated
+      queryClient.invalidateQueries({ queryKey: ["/api/variant-types", typeId, "values"] });
+      
+      toast({ title: `Added "${valueName}" to variant values` });
+    } catch {
+      toast({ title: "Failed to create variant value", variant: "destructive" });
     }
   };
 
@@ -778,7 +831,7 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
                                   <div key={typeId} className="space-y-2 border-t pt-3">
                                     <h4 className="text-sm font-medium">{variantType?.name} Values</h4>
                                     {values.length === 0 ? (
-                                      <p className="text-xs text-muted-foreground">Loading values...</p>
+                                      <p className="text-xs text-muted-foreground">No values yet. Add one below.</p>
                                     ) : (
                                       <div className="flex flex-wrap gap-2">
                                         {values.map((value) => (
@@ -802,6 +855,35 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
                                         ))}
                                       </div>
                                     )}
+                                    {/* Add new variant value */}
+                                    <div className="flex gap-2 mt-2">
+                                      <Input
+                                        value={newVariantValueInputs[typeId] || ""}
+                                        onChange={(e) => setNewVariantValueInputs({
+                                          ...newVariantValueInputs,
+                                          [typeId]: e.target.value,
+                                        })}
+                                        placeholder={`Add new ${variantType?.name?.toLowerCase() || "value"}...`}
+                                        className="h-7 text-xs flex-1"
+                                        data-testid={`input-new-variant-value-${typeId}`}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            createNewVariantValue(typeId);
+                                          }
+                                        }}
+                                      />
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7"
+                                        onClick={() => createNewVariantValue(typeId)}
+                                        data-testid={`button-add-variant-value-${typeId}`}
+                                      >
+                                        <Plus className="h-3 w-3" />
+                                      </Button>
+                                    </div>
                                   </div>
                                 );
                               })}
