@@ -659,11 +659,18 @@ export class DatabaseStorage implements IStorage {
         .from(productVariants)
         .where(and(eq(productVariants.productId, product.id), eq(productVariants.isDeleted, false)));
 
+      let alternateProduct = null;
+      if (product.alternateProductId) {
+        const [alt] = await db.select().from(products).where(eq(products.id, product.alternateProductId));
+        alternateProduct = alt || null;
+      }
+
       result.push({
         ...product,
         category: category || null,
         vendor,
         variants,
+        alternateProduct,
       });
     }
 
