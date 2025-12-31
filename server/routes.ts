@@ -667,6 +667,7 @@ export async function registerRoutes(
         accessType: req.query.accessType as string | undefined,
         hasVariants: req.query.hasVariants === "true" ? true : req.query.hasVariants === "false" ? false : undefined,
         isBundle: req.query.isBundle === "true" ? true : req.query.isBundle === "false" ? false : undefined,
+        includeAlternates: req.query.includeAlternates === "true", // default false - exclude alternate products
       };
       const products = await storage.getProducts(filters);
       res.json(products);

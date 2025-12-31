@@ -71,6 +71,7 @@ export const products = pgTable("products", {
   unitIds: integer("unit_ids").array(), // if unit_specific
   hasVariants: boolean("has_variants").default(false),
   alternateProductId: integer("alternate_product_id"), // for out-of-stock replacement
+  isAlternate: boolean("is_alternate").default(false), // true if this product is only used as an alternate
   isBundle: boolean("is_bundle").default(false),
   isDeleted: boolean("is_deleted").default(false),
   createdAt: timestamp("created_at").defaultNow(),

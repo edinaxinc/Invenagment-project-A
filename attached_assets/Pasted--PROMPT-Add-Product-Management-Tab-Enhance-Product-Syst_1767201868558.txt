@@ -1,0 +1,527 @@
+## PROMPT: Add Product Management Tab & Enhance Product System
+
+**IMPORTANT:** Before implementing, carefully read the README.md file for full system context and requirements.
+
+---
+
+### OVERVIEW
+
+This prompt adds a new "Product Management" tab for admins and enhances the existing product system. The goal is to separate **shopping** (current Products tab) from **management** (new tab).
+
+---
+
+### PART 1: CLEAN UP CURRENT PRODUCTS TAB
+
+**For Admin View:**
+- Remove the "+ Add Product" button from the Products tab header
+- Remove the delete (trash) icon from product cards
+- Keep: Search, Filters, Card/List toggle, View icon, Add to Cart button
+
+**For Staff View:**
+- No changes needed - keep exactly as is
+
+**Result:** Products tab becomes a pure shopping experience for everyone.
+
+---
+
+### PART 2: CREATE "PRODUCT MANAGEMENT" TAB (Admin Only)
+
+**Location:** Add new tab between "Bundles" and "Product Requests" tabs
+
+**Tab Order Should Be:**
+```
+Products | Categories | Variants | Vendors | Bundles | Product Management | Product Requests
+```
+
+**Visibility:** Admin only - staff should NOT see this tab
+
+**Layout:** Similar to current Products section but with management features:
+
+```
++------------------------------------------------------------------------+
+| Product Management                                                      |
++------------------------------------------------------------------------+
+| [🔍 Search products...]  [Filters ▼]     [Card ☐] [List ☐]             |
+|                                                                         |
+| [Import CSV]  [Export CSV]  [+ Add Product]                            |
++------------------------------------------------------------------------+
+```
+
+**Product Cards in Management View:**
+```
++---------------------------+
+|      [Product Image]      |
++---------------------------+
+| Product Name              |
+| Category | Vendor         |
+| $99.99                    |
+| SKU: HD-DOOR-001          |
+|                           |
+| [Edit ✏️]  [Delete 🗑️]    |
++---------------------------+
+```
+
+**Product List View in Management:**
+```
+| Image | Name | SKU | Category | Vendor | Price | Variants | Actions |
+|-------|------|-----|----------|--------|-------|----------|---------|
+| [img] | Door | HD-001 | Doors | Home Depot | $89 | 3 | [Edit][Delete] |
+```
+
+**Features:**
+- Search by name, SKU, description
+- Filter by: Category, Vendor, Access Type, Has Variants
+- Card/List view toggle
+- Bulk select with checkboxes
+- Bulk delete option
+- Import CSV button
+- Export CSV button
+- Add Product button
+
+---
+
+### PART 3: ADD PRODUCT MODAL (Complete Specification)
+
+When admin clicks "+ Add Product" in Product Management tab, open a **large modal** with the following:
+
+**Modal Layout - Two Sections:**
+
+```
++------------------------------------------------------------------+
+| Add New Product                                              [X] |
++------------------------------------------------------------------+
+|                                                                  |
+| LEFT SIDE (60%)                  | RIGHT SIDE (40%)              |
+| ================================ | ============================== |
+|                                  |                                |
+| PRODUCT INFORMATION              | ALTERNATE PRODUCT              |
+|                                  | (for out-of-stock situations)  |
+| [See detailed fields below]     | [See detailed fields below]    |
+|                                  |                                |
++------------------------------------------------------------------+
+|                        [Cancel]  [Save Product]                  |
++------------------------------------------------------------------+
+```
+
+---
+
+**LEFT SIDE - Product Information:**
+
+**Section 1: Basic Info**
+```
+Product Name *
++------------------------------------------+
+| Enter product name                       |
++------------------------------------------+
+
+SKU *
++------------------------------------------+
+| Enter base SKU (e.g., HD-DOOR-001)       |
++------------------------------------------+
+
+Description
++------------------------------------------+
+| Enter product description                |
+|                                          |
+|                                          |
++------------------------------------------+
+
+Category                         Vendor *
++-------------------+            +-------------------+
+| Select category ▼ |            | Select vendor ▼   |
++-------------------+            +-------------------+
+
+Base Price *                     Access Type *
++-------------------+            +-------------------+
+| 0.00              |            | General ▼         |
++-------------------+            +-------------------+
+
+Access Type Options:
+- General (All Properties)
+- Property Specific → shows multi-select property dropdown
+- Unit Specific → shows property dropdown, then unit multi-select
+```
+
+**Section 2: Product Images**
+```
+Product Images
++------------------------------------------------------------------+
+| [Drag & drop images here or click to upload]                     |
+|                                                                  |
+| +-------+ +-------+ +-------+ +-------+                          |
+| | img 1 | | img 2 | | img 3 | | + Add |                          |
+| |   [x] | |   [x] | |   [x] | |       |                          |
+| +-------+ +-------+ +-------+ +-------+                          |
+|                                                                  |
+| Or enter image URL:                                              |
+| +--------------------------------------------------+ [+ Add]    |
+| | https://...                                      |            |
+| +--------------------------------------------------+            |
++------------------------------------------------------------------+
+```
+
+**Section 3: Variants**
+```
++------------------------------------------------------------------+
+| ☐ This product has variants                                      |
++------------------------------------------------------------------+
+
+[When checked, expand to show:]
+
+Select Variant Types: *
++------------------------------------------------------------------+
+| ☑ Color    ☑ Size    ☐ Finish    ☐ Material                     |
++------------------------------------------------------------------+
+
+Variant Matrix:
++------------------------------------------------------------------+
+| Color   | Size  | SKU *          | Price Adj | Image   | Actions |
++---------+-------+----------------+-----------+---------+---------+
+| Red     | 12"   | HD-DOOR-RED-12 | +$0.00    | [Upload]| [🗑️]   |
+| Red     | 24"   | HD-DOOR-RED-24 | +$5.00    | [Upload]| [🗑️]   |
+| Blue    | 12"   | HD-DOOR-BLU-12 | +$0.00    | [Upload]| [🗑️]   |
+| Blue    | 24"   | HD-DOOR-BLU-24 | +$5.00    | [Upload]| [🗑️]   |
++---------+-------+----------------+-----------+---------+---------+
+| [+ Add Variant Row]                                              |
++------------------------------------------------------------------+
+
+Note: Variant types and values come from the Variants tab.
+When new variants are created here, they should also appear in the Variants tab.
+```
+
+---
+
+**RIGHT SIDE - Alternate Product:**
+
+```
++------------------------------------------------------------------+
+| ALTERNATE PRODUCT                                                 |
++------------------------------------------------------------------+
+|                                                                  |
+| ☐ Add alternate product                                          |
+|                                                                  |
+| [When checked, show two options:]                                |
+|                                                                  |
+| ○ Select existing product                                        |
+|   +----------------------------------------------+               |
+|   | Search products...                         ▼ |               |
+|   +----------------------------------------------+               |
+|   [Shows dropdown of existing products]                          |
+|                                                                  |
+| ○ Create new alternate product                                   |
+|   [If selected, show FULL product form:]                         |
+|                                                                  |
+|   Product Name *                                                 |
+|   +----------------------------------------------+               |
+|   | Enter alternate product name                 |               |
+|   +----------------------------------------------+               |
+|                                                                  |
+|   SKU *                                                          |
+|   +----------------------------------------------+               |
+|   | Enter SKU                                    |               |
+|   +----------------------------------------------+               |
+|                                                                  |
+|   Description                                                    |
+|   +----------------------------------------------+               |
+|   |                                              |               |
+|   +----------------------------------------------+               |
+|                                                                  |
+|   Vendor *                      Base Price *                     |
+|   +------------------+          +------------------+             |
+|   | Select vendor ▼  |          | 0.00             |             |
+|   +------------------+          +------------------+             |
+|                                                                  |
+|   Images                                                         |
+|   +----------------------------------------------+               |
+|   | [Drag & drop or enter URL]                   |               |
+|   +----------------------------------------------+               |
+|                                                                  |
+|   ☐ This alternate has variants                                  |
+|   [If checked, show same variant matrix as main product]         |
+|                                                                  |
+|   +----------------------------------------------+               |
+|   | Color | Size | SKU | Price Adj | Image |     |               |
+|   |-------|------|-----|-----------|-------|     |               |
+|   | Red   | 12"  | ... | +$0.00    | [img] |     |               |
+|   +----------------------------------------------+               |
+|                                                                  |
++------------------------------------------------------------------+
+| ⚠️ IMPORTANT:                                                     |
+| - Alternate products are NEVER visible to staff                  |
+| - Admins can ALWAYS see the alternate in the product detail      |
+|   modal (collapsed section at bottom)                            |
+| - Used when primary product is out of stock during order review  |
++------------------------------------------------------------------+
+```
+
+---
+
+### PART 4: EDIT PRODUCT MODAL
+
+When admin clicks "Edit" on a product in Product Management:
+
+- Opens same modal as Add Product
+- All fields pre-filled with existing data
+- Title changes to "Edit Product"
+- Save button changes to "Update Product"
+- Shows created date and last modified date at bottom
+
+---
+
+### PART 5: IMPORT/EXPORT CSV
+
+**Export CSV Button:**
+- Exports all products (or filtered selection) to CSV
+- Columns: Name, SKU, Description, Category, Vendor, Price, Access Type, Variant Info
+
+**Import CSV Button:**
+- Opens modal with:
+  1. Download template button (empty CSV with correct headers)
+  2. File upload area
+  3. Preview of data before import
+  4. Import button
+- Skips duplicates (by SKU)
+- Shows success/error count after import
+
+---
+
+### PART 6: ADD TO CART FLOW
+
+**CRITICAL:** When a user clicks "Add to Cart" button (on product cards OR in product detail modal), open a multi-step modal:
+
+**Step 1: Variant Selection** (only if product has variants)
+```
++----------------------------------------------------------+
+| Select Product Options                               [X] |
++----------------------------------------------------------+
+|                                                          |
+| Bedroom Door - Hollow Core, White                       |
+|                                                          |
+| Color: *                                                 |
+| [🔴 Red] [🔵 Blue] [🟢 Green] [⚪ White]                |
+|                                                          |
+| Size: *                                                  |
+| [12"] [24"] [36"]                                        |
+|                                                          |
+| Selected: White, 24"                                     |
+| SKU: HD-DOOR-WHT-24                                      |
+| Price: $94.99 (+$5.00)                                   |
+|                                                          |
+|                                    [Cancel] [Continue →] |
++----------------------------------------------------------+
+```
+
+**Step 2: Purchase Type Selection**
+```
++----------------------------------------------------------+
+| How will this product be used?                       [X] |
++----------------------------------------------------------+
+|                                                          |
+| Bedroom Door - Hollow Core, White (24")                 |
+| SKU: HD-DOOR-WHT-24 | Price: $94.99                     |
+|                                                          |
+| Purchase Type: *                                         |
+|                                                          |
+| ○ One-time purchase                                      |
+|   Install directly in a specific unit                   |
+|                                                          |
+| ○ Inventory restock                                      |
+|   Replenish existing inventory stock                     |
+|   (only show if product exists in property inventory)   |
+|                                                          |
+| ○ Add to inventory                                       |
+|   Add as new inventory item for future use              |
+|                                                          |
+|                                    [← Back] [Continue →] |
++----------------------------------------------------------+
+```
+
+**Step 3: Property & Unit Selection**
+```
++----------------------------------------------------------+
+| Select Destination                                   [X] |
++----------------------------------------------------------+
+|                                                          |
+| Bedroom Door - Hollow Core, White (24")                 |
+| One-time purchase                                        |
+|                                                          |
+| Property: *                                              |
+| +------------------------------------------------------+ |
+| | Downtown Apartments                                ▼ | |
+| +------------------------------------------------------+ |
+|                                                          |
+| Unit: *                                                  |
+| +------------------------------------------------------+ |
+| | 5B - Corner Unit (2 bed, 1.5 bath)               ▼ | |
+| +------------------------------------------------------+ |
+|                                                          |
+| Notes for Admin (optional):                             |
+| +------------------------------------------------------+ |
+| | For kitchen renovation - urgent needed by Dec 28    | |
+| +------------------------------------------------------+ |
+|                                                          |
+|                                [← Back] [Add to Cart]    |
++----------------------------------------------------------+
+```
+
+**After successful add:**
+- Item added to cart with: product, variant, quantity, property, unit, purchase type, notes
+- Toast notification: "Added to cart"
+- Cart badge updates with new count
+- Modal closes
+- Optional: Brief cart drawer peek animation
+
+**Important Notes:**
+- If product has no variants, skip Step 1
+- Unit dropdown should filter by selected property
+- Purchase type "Inventory restock" only shows if product already exists in the property's inventory
+- All steps should validate required fields before allowing Continue
+
+---
+
+### PART 7: PRODUCT DETAIL MODAL ENHANCEMENTS
+
+**In BOTH Products tab (shopping) AND Product Management tab:**
+
+When clicking on a product to view details, the modal should include:
+
+**For Admin Only - Add these elements:**
+
+```
++------------------------------------------------------------------+
+| Product Name                                        [X]          |
+| Vendor: Home Depot                                               |
++------------------------------------------------------------------+
+|                                                                  |
+| [Product Image]              | Price: $89.00                    |
+|                              | SKU: HD-DOOR-001                 |
+|                              | Category: Doors                  |
+|                              |                                  |
+|                              | [Variant Selector if applicable] |
+|                              |                                  |
+|                              | [Add to Cart]                    |
+|                              |                                  |
++------------------------------------------------------------------+
+|                                                                  |
+| ▶ Alternate Product (click to expand)          [Admin only]     |
+| +--------------------------------------------------------------+ |
+| | [Collapsed by default - click to expand]                     | |
+| |                                                              | |
+| | When expanded shows:                                         | |
+| | - Alternate product image (small)                            | |
+| | - Alternate product name                                     | |
+| | - Alternate vendor                                           | |
+| | - Alternate price                                            | |
+| | - "No alternate product set" if none exists                  | |
+| +--------------------------------------------------------------+ |
+|                                                                  |
++------------------------------------------------------------------+
+| [Manage Product →]                                 [Admin only]  |
++------------------------------------------------------------------+
+```
+
+**"Manage Product" Button Behavior:**
+- Only visible to admin
+- When clicked: Navigate to Product Management tab AND open Edit modal for this specific product
+
+**For Staff:**
+- Do NOT show "Alternate Product" section
+- Do NOT show "Manage Product" button
+- Just show the standard product detail view
+
+---
+
+### PART 8: VARIANT SYNC WITH VARIANTS TAB
+
+**Critical Requirement:**
+
+When variants are created inside the Add Product modal:
+1. Check if variant type exists in Variants tab
+   - If YES: Use existing values
+   - If NO: Create new variant type in Variants tab
+2. Check if variant value exists
+   - If YES: Use existing
+   - If NO: Create new value in Variants tab
+
+**Example:**
+- Admin creates product with Color variant: "Navy Blue"
+- If "Navy Blue" doesn't exist under Color in Variants tab → add it
+- Now "Navy Blue" appears in Variants tab for future products
+
+---
+
+### PART 9: DELETE CONFIRMATION
+
+When admin clicks delete on any product:
+
+```
++------------------------------------------+
+| Delete Product                           |
++------------------------------------------+
+|                                          |
+| Are you sure you want to delete          |
+| "Bedroom Door - Hollow Core, White"?     |
+|                                          |
+| ⚠️ This action can be undone from        |
+| Settings > Deleted Items                 |
+|                                          |
+| [Cancel]              [Delete]           |
++------------------------------------------+
+```
+
+- Soft delete (is_deleted = true)
+- Can be restored from Settings > Deleted Items
+
+---
+
+### CHECKLIST - AFTER IMPLEMENTATION:
+
+**Add to Cart Flow:**
+- [ ] Clicking "Add to Cart" opens multi-step modal
+- [ ] Step 1: Variant selection (if product has variants)
+- [ ] Step 2: Purchase type selection (one-time, restock, add to inventory)
+- [ ] Step 3: Property and unit selection with optional notes
+- [ ] "Inventory restock" only shows if product exists in property inventory
+- [ ] All steps validate required fields
+- [ ] Item added to cart with all details
+- [ ] Toast notification shows success
+- [ ] Cart badge updates
+
+**Products Tab (Shopping):**
+- [ ] Admin no longer sees "+ Add Product" button
+- [ ] Admin no longer sees delete icon on cards
+- [ ] Staff view unchanged
+- [ ] Product detail modal shows collapsed "Alternate Product" for admin
+- [ ] Product detail modal shows "Manage Product" button for admin
+- [ ] "Manage Product" navigates to Product Management and opens edit modal
+
+**Product Management Tab:**
+- [ ] Tab appears between Bundles and Product Requests
+- [ ] Tab only visible to admin (staff cannot see it)
+- [ ] Shows all products in card/list view
+- [ ] Search and filters work
+- [ ] Edit and Delete buttons on each product
+- [ ] Import CSV works with template download
+- [ ] Export CSV works
+
+**Add Product Modal:**
+- [ ] Two-column layout (product info left, alternate right)
+- [ ] All basic fields present: Name, SKU, Description, Category, Vendor, Price, Access Type
+- [ ] Image upload works (drag & drop AND URL)
+- [ ] Multiple images supported
+- [ ] "This product has variants" checkbox works
+- [ ] Variant type selection appears when checked
+- [ ] Variant matrix table generates all combinations
+- [ ] Each variant row has: SKU, Price Adjustment, Image upload
+- [ ] Alternate product section with "Select existing" and "Create new" options
+- [ ] Alternate product note about staff visibility
+
+**Variant Sync:**
+- [ ] New variant types created in Add Product appear in Variants tab
+- [ ] New variant values created in Add Product appear in Variants tab
+
+**General:**
+- [ ] All modals have dark mode support
+- [ ] Toast notifications for all actions
+- [ ] Loading states on buttons
+- [ ] Proper error handling

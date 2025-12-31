@@ -261,6 +261,7 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
             hasVariants: altHasVariants,
             categoryId: null,
             alternateProductId: null,
+            isAlternate: true, // Mark as alternate-only product (won't appear in regular product lists)
           };
 
           const response = await apiRequest("POST", "/api/products", altProductData);

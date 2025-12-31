@@ -168,6 +168,7 @@ export interface ProductFilters {
   propertyIds?: number[];
   hasVariants?: boolean;
   isBundle?: boolean;
+  includeAlternates?: boolean; // if false/undefined, exclude products marked as alternate-only
 }
 
 export class DatabaseStorage implements IStorage {
@@ -610,6 +611,11 @@ export class DatabaseStorage implements IStorage {
   // Products
   async getProducts(filters?: ProductFilters): Promise<ProductWithRelations[]> {
     const conditions = [eq(products.isDeleted, false)];
+
+    // By default, exclude alternate-only products unless explicitly requested
+    if (!filters?.includeAlternates) {
+      conditions.push(eq(products.isAlternate, false));
+    }
 
     if (filters?.search) {
       conditions.push(
