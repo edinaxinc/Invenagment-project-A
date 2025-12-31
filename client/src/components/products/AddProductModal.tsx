@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { X, Plus, Image as ImageIcon, ChevronDown, ChevronRight, AlertTriangle } from "lucide-react";
+import { X, Plus, Image as ImageIcon, ChevronDown, ChevronRight, AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,7 +38,15 @@ import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Category, Vendor, ProductWithRelations } from "@shared/models/products";
+import type { Category, Vendor, ProductWithRelations, VariantType, VariantValue } from "@shared/models/products";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 const productFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -76,6 +84,21 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
   const [altImages, setAltImages] = useState<string[]>([]);
   const [altNewImageUrl, setAltNewImageUrl] = useState("");
   const [altHasVariants, setAltHasVariants] = useState(false);
+  
+  // Variant configuration state
+  const [selectedVariantTypes, setSelectedVariantTypes] = useState<number[]>([]);
+  const [variantValuesMap, setVariantValuesMap] = useState<Record<number, VariantValue[]>>({});
+  const [selectedVariantValues, setSelectedVariantValues] = useState<Record<number, number[]>>({});
+  
+  // Variant matrix - each row represents a unique combination
+  interface VariantRow {
+    id: string;
+    combination: Record<number, number>; // typeId -> valueId
+    sku: string;
+    priceAdjustment: string;
+    imageUrl: string;
+  }
+  const [variantRows, setVariantRows] = useState<VariantRow[]>([]);
 
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
@@ -88,6 +111,39 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
   const { data: products = [] } = useQuery<ProductWithRelations[]>({
     queryKey: ["/api/products"],
   });
+
+  const { data: variantTypes = [] } = useQuery<VariantType[]>({
+    queryKey: ["/api/variant-types"],
+  });
+
+  // Fetch variant values when variant types are selected
+  useEffect(() => {
+    const fetchVariantValues = async () => {
+      const newValuesMap: Record<number, VariantValue[]> = { ...variantValuesMap };
+      
+      for (const typeId of selectedVariantTypes) {
+        if (!newValuesMap[typeId]) {
+          try {
+            const response = await fetch(`/api/variant-types/${typeId}/values`, {
+              credentials: 'include',
+            });
+            if (response.ok) {
+              const values = await response.json() as VariantValue[];
+              newValuesMap[typeId] = values;
+            }
+          } catch (error) {
+            console.error(`Error fetching values for type ${typeId}:`, error);
+          }
+        }
+      }
+      
+      setVariantValuesMap(newValuesMap);
+    };
+
+    if (selectedVariantTypes.length > 0) {
+      fetchVariantValues();
+    }
+  }, [selectedVariantTypes]);
 
   const form = useForm<ProductFormData>({
     resolver: zodResolver(productFormSchema),
@@ -148,6 +204,123 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     setAltHasVariants(false);
   };
 
+  const resetVariantState = () => {
+    setSelectedVariantTypes([]);
+    setSelectedVariantValues({});
+    setVariantRows([]);
+  };
+
+  // Toggle variant type selection
+  const toggleVariantType = (typeId: number, checked: boolean) => {
+    if (checked) {
+      setSelectedVariantTypes([...selectedVariantTypes, typeId]);
+    } else {
+      setSelectedVariantTypes(selectedVariantTypes.filter(id => id !== typeId));
+      // Remove selected values for this type
+      const newSelectedValues = { ...selectedVariantValues };
+      delete newSelectedValues[typeId];
+      setSelectedVariantValues(newSelectedValues);
+    }
+  };
+
+  // Toggle variant value selection
+  const toggleVariantValue = (typeId: number, valueId: number, checked: boolean) => {
+    const currentValues = selectedVariantValues[typeId] || [];
+    if (checked) {
+      setSelectedVariantValues({
+        ...selectedVariantValues,
+        [typeId]: [...currentValues, valueId],
+      });
+    } else {
+      setSelectedVariantValues({
+        ...selectedVariantValues,
+        [typeId]: currentValues.filter(id => id !== valueId),
+      });
+    }
+  };
+
+  // Generate variant combinations from selected values
+  const generateVariantCombinations = () => {
+    const activeTypes = selectedVariantTypes.filter(typeId => 
+      (selectedVariantValues[typeId] || []).length > 0
+    );
+
+    if (activeTypes.length === 0) {
+      toast({ title: "Please select at least one value for the selected variant types", variant: "destructive" });
+      return;
+    }
+
+    // Generate cartesian product of all selected values
+    const baseSku = form.getValues("sku") || "";
+    const combinations: VariantRow[] = [];
+
+    const generateCombinations = (
+      typeIndex: number,
+      currentCombination: Record<number, number>
+    ) => {
+      if (typeIndex >= activeTypes.length) {
+        // Build SKU suffix from combination
+        const skuParts: string[] = [];
+        for (const typeId of activeTypes) {
+          const valueId = currentCombination[typeId];
+          const values = variantValuesMap[typeId] || [];
+          const value = values.find(v => v.id === valueId);
+          if (value) {
+            skuParts.push(value.name.substring(0, 3).toUpperCase());
+          }
+        }
+        const variantSku = baseSku ? `${baseSku}-${skuParts.join("-")}` : skuParts.join("-");
+        
+        combinations.push({
+          id: crypto.randomUUID(),
+          combination: { ...currentCombination },
+          sku: variantSku,
+          priceAdjustment: "0.00",
+          imageUrl: "",
+        });
+        return;
+      }
+
+      const typeId = activeTypes[typeIndex];
+      const valueIds = selectedVariantValues[typeId] || [];
+      
+      for (const valueId of valueIds) {
+        generateCombinations(typeIndex + 1, { ...currentCombination, [typeId]: valueId });
+      }
+    };
+
+    generateCombinations(0, {});
+    setVariantRows(combinations);
+    toast({ title: `Generated ${combinations.length} variant${combinations.length !== 1 ? 's' : ''}` });
+  };
+
+  // Update a variant row field
+  const updateVariantRow = (rowId: string, field: keyof VariantRow, value: string) => {
+    setVariantRows(variantRows.map(row => 
+      row.id === rowId ? { ...row, [field]: value } : row
+    ));
+  };
+
+  // Remove a variant row
+  const removeVariantRow = (rowId: string) => {
+    setVariantRows(variantRows.filter(row => row.id !== rowId));
+  };
+
+  // Get display name for a variant combination
+  const getVariantDisplayName = (combination: Record<number, number>) => {
+    const parts: string[] = [];
+    for (const [typeIdStr, valueId] of Object.entries(combination)) {
+      const typeId = parseInt(typeIdStr);
+      const variantType = variantTypes.find(t => t.id === typeId);
+      const values = variantValuesMap[typeId] || [];
+      const value = values.find(v => v.id === valueId);
+      if (variantType && value) {
+        parts.push(`${variantType.name}: ${value.name}`);
+      }
+    }
+    return parts.join(", ");
+  };
+
   const createMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
       apiRequest("POST", "/api/products", data),
@@ -183,6 +356,7 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     setSelectedAlternateId(null);
     setAlternateOption("existing");
     resetAlternateForm();
+    resetVariantState();
     onClose();
   };
 
@@ -287,7 +461,30 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
     if (editingProduct) {
       updateMutation.mutate({ ...submitData, id: editingProduct.id });
     } else {
-      createMutation.mutate(submitData);
+      // Create product first, then create variants if any
+      try {
+        const response = await apiRequest("POST", "/api/products", submitData);
+        const createdProduct = await response.json() as { id: number };
+        
+        // Create variants if we have any
+        if (hasVariants && variantRows.length > 0) {
+          const variantData = variantRows.map(row => ({
+            productId: createdProduct.id,
+            variantCombination: row.combination,
+            sku: row.sku,
+            priceAdjustment: row.priceAdjustment || "0.00",
+            imageUrl: row.imageUrl || null,
+          }));
+          
+          await apiRequest("POST", "/api/product-variants/bulk", { variants: variantData });
+        }
+        
+        queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+        toast({ title: "Product created successfully" });
+        handleClose();
+      } catch {
+        toast({ title: "Failed to create product", variant: "destructive" });
+      }
     }
   };
 
@@ -529,7 +726,12 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
                       <Checkbox
                         id="has-variants"
                         checked={hasVariants}
-                        onCheckedChange={(checked) => setHasVariants(!!checked)}
+                        onCheckedChange={(checked) => {
+                          setHasVariants(!!checked);
+                          if (!checked) {
+                            resetVariantState();
+                          }
+                        }}
                         data-testid="checkbox-has-variants"
                       />
                       <Label htmlFor="has-variants" className="font-medium">
@@ -539,11 +741,154 @@ export function AddProductModal({ open, onClose, editingProduct }: AddProductMod
 
                     {hasVariants && (
                       <Card>
-                        <CardContent className="pt-4">
-                          <p className="text-sm text-muted-foreground">
-                            Variant configuration will be available in the Variants tab after saving the product.
-                            You can define variant types (Color, Size, etc.) and their values there.
-                          </p>
+                        <CardContent className="pt-4 space-y-4">
+                          {variantTypes.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">
+                              No variant types defined yet. Create variant types in the Variants tab first.
+                            </p>
+                          ) : (
+                            <>
+                              {/* Variant Type Selection */}
+                              <div className="space-y-3">
+                                <h4 className="text-sm font-medium">Select Variant Types</h4>
+                                <div className="flex flex-wrap gap-3">
+                                  {variantTypes.map((type) => (
+                                    <div key={type.id} className="flex items-center gap-2">
+                                      <Checkbox
+                                        id={`variant-type-${type.id}`}
+                                        checked={selectedVariantTypes.includes(type.id)}
+                                        onCheckedChange={(checked) => toggleVariantType(type.id, !!checked)}
+                                        data-testid={`checkbox-variant-type-${type.id}`}
+                                      />
+                                      <Label htmlFor={`variant-type-${type.id}`} className="text-sm cursor-pointer">
+                                        {type.name}
+                                      </Label>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Selected Variant Type Values */}
+                              {selectedVariantTypes.map((typeId) => {
+                                const variantType = variantTypes.find(t => t.id === typeId);
+                                const values = variantValuesMap[typeId] || [];
+                                const selectedValues = selectedVariantValues[typeId] || [];
+                                
+                                return (
+                                  <div key={typeId} className="space-y-2 border-t pt-3">
+                                    <h4 className="text-sm font-medium">{variantType?.name} Values</h4>
+                                    {values.length === 0 ? (
+                                      <p className="text-xs text-muted-foreground">Loading values...</p>
+                                    ) : (
+                                      <div className="flex flex-wrap gap-2">
+                                        {values.map((value) => (
+                                          <div key={value.id} className="flex items-center gap-1.5">
+                                            <Checkbox
+                                              id={`variant-value-${value.id}`}
+                                              checked={selectedValues.includes(value.id)}
+                                              onCheckedChange={(checked) => toggleVariantValue(typeId, value.id, !!checked)}
+                                              data-testid={`checkbox-variant-value-${value.id}`}
+                                            />
+                                            <Label htmlFor={`variant-value-${value.id}`} className="text-xs cursor-pointer flex items-center gap-1">
+                                              {value.colorCode && (
+                                                <span 
+                                                  className="w-3 h-3 rounded-full border"
+                                                  style={{ backgroundColor: value.colorCode }}
+                                                />
+                                              )}
+                                              {value.name}
+                                            </Label>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                              {/* Generate Variants Button */}
+                              {selectedVariantTypes.length > 0 && (
+                                <div className="border-t pt-3">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={generateVariantCombinations}
+                                    data-testid="button-generate-variants"
+                                  >
+                                    <Plus className="h-3.5 w-3.5 mr-1.5" />
+                                    Generate Variant Combinations
+                                  </Button>
+                                </div>
+                              )}
+
+                              {/* Variant Matrix Table */}
+                              {variantRows.length > 0 && (
+                                <div className="border-t pt-3 space-y-2">
+                                  <h4 className="text-sm font-medium">Variant Matrix ({variantRows.length})</h4>
+                                  <div className="border rounded-md overflow-x-auto">
+                                    <Table>
+                                      <TableHeader>
+                                        <TableRow>
+                                          <TableHead className="min-w-[150px]">Combination</TableHead>
+                                          <TableHead className="min-w-[120px]">SKU</TableHead>
+                                          <TableHead className="min-w-[100px]">Price Adj.</TableHead>
+                                          <TableHead className="min-w-[150px]">Image URL</TableHead>
+                                          <TableHead className="w-[50px]"></TableHead>
+                                        </TableRow>
+                                      </TableHeader>
+                                      <TableBody>
+                                        {variantRows.map((row) => (
+                                          <TableRow key={row.id}>
+                                            <TableCell className="text-xs">
+                                              {getVariantDisplayName(row.combination)}
+                                            </TableCell>
+                                            <TableCell>
+                                              <Input
+                                                value={row.sku}
+                                                onChange={(e) => updateVariantRow(row.id, "sku", e.target.value)}
+                                                className="h-8 text-xs"
+                                                data-testid={`input-variant-sku-${row.id}`}
+                                              />
+                                            </TableCell>
+                                            <TableCell>
+                                              <Input
+                                                value={row.priceAdjustment}
+                                                onChange={(e) => updateVariantRow(row.id, "priceAdjustment", e.target.value)}
+                                                className="h-8 text-xs"
+                                                placeholder="0.00"
+                                                data-testid={`input-variant-price-${row.id}`}
+                                              />
+                                            </TableCell>
+                                            <TableCell>
+                                              <Input
+                                                value={row.imageUrl}
+                                                onChange={(e) => updateVariantRow(row.id, "imageUrl", e.target.value)}
+                                                className="h-8 text-xs"
+                                                placeholder="https://..."
+                                                data-testid={`input-variant-image-${row.id}`}
+                                              />
+                                            </TableCell>
+                                            <TableCell>
+                                              <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => removeVariantRow(row.id)}
+                                                data-testid={`button-remove-variant-${row.id}`}
+                                              >
+                                                <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                                              </Button>
+                                            </TableCell>
+                                          </TableRow>
+                                        ))}
+                                      </TableBody>
+                                    </Table>
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          )}
                         </CardContent>
                       </Card>
                     )}
