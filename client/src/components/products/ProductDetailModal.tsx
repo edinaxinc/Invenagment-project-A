@@ -1,4 +1,6 @@
-import { ShoppingCart, Package } from "lucide-react";
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { ShoppingCart, Package, ChevronDown, ChevronRight, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -8,7 +10,11 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Card, CardContent } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ImageSlider } from "./ImageSlider";
+import { useAuth } from "@/hooks/use-auth";
+import { useAdminView } from "@/contexts/AdminViewContext";
 import type { ProductWithRelations } from "@shared/models/products";
 
 interface ProductDetailModalProps {
@@ -32,11 +38,23 @@ export function ProductDetailModal({
   onAddToCart,
   showAddToCart = true,
 }: ProductDetailModalProps) {
+  const { user } = useAuth();
+  const { isAdminView } = useAdminView();
+  const [, setLocation] = useLocation();
+  const [alternateOpen, setAlternateOpen] = useState(false);
+  
+  const isAdmin = user?.role === "admin" && isAdminView;
+
   if (!product) return null;
 
   const images = (product.images as string[] | null) || [];
   const basePrice = parseFloat(product.basePrice);
   const badge = accessTypeBadgeMap[product.accessType] || { label: product.accessType, variant: "secondary" as const };
+
+  const handleManageProduct = () => {
+    onClose();
+    setLocation(`/products/management?edit=${product.id}`);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -48,6 +66,7 @@ export function ProductDetailModal({
           </DialogTitle>
           <DialogDescription>
             {product.vendor?.name} {product.category && `| ${product.category.name}`}
+            {product.sku && ` | SKU: ${product.sku}`}
           </DialogDescription>
         </DialogHeader>
 
@@ -106,25 +125,58 @@ export function ProductDetailModal({
               </div>
             )}
 
-            {product.alternateProduct && (
-              <div>
-                <h3 className="text-sm font-medium text-muted-foreground">
-                  Alternate Product (if out of stock)
-                </h3>
-                <p className="text-sm">{product.alternateProduct.name}</p>
+            {isAdmin && product.alternateProduct && (
+              <Collapsible open={alternateOpen} onOpenChange={setAlternateOpen}>
+                <CollapsibleTrigger className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover-elevate p-2 rounded-md w-full" data-testid="button-toggle-alternate">
+                  {alternateOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                  Alternate Product (Admin Only)
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <Card className="mt-2">
+                    <CardContent className="p-3">
+                      <p className="text-sm font-medium">{product.alternateProduct.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        ${parseFloat(product.alternateProduct.basePrice).toFixed(2)}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-2">
+                        This alternate is used when the primary product is out of stock during order review.
+                      </p>
+                    </CardContent>
+                  </Card>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
+
+            {isAdmin && !product.alternateProduct && (
+              <div className="text-xs text-muted-foreground p-2 border rounded-md bg-muted/30">
+                No alternate product configured (Admin Only)
               </div>
             )}
 
-            {showAddToCart && onAddToCart && (
-              <Button
-                className="w-full gap-2"
-                onClick={() => onAddToCart(product)}
-                data-testid="button-add-to-cart-modal"
-              >
-                <ShoppingCart className="h-4 w-4" />
-                Add to Cart
-              </Button>
-            )}
+            <div className="flex gap-2 pt-2">
+              {showAddToCart && onAddToCart && (
+                <Button
+                  className="flex-1 gap-2"
+                  onClick={() => onAddToCart(product)}
+                  data-testid="button-add-to-cart-modal"
+                >
+                  <ShoppingCart className="h-4 w-4" />
+                  Add to Cart
+                </Button>
+              )}
+              
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={handleManageProduct}
+                  data-testid="button-manage-product"
+                >
+                  <Settings className="h-4 w-4" />
+                  Manage Product
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </DialogContent>

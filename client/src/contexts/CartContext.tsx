@@ -1,15 +1,31 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { ProductWithRelations, ProductVariant } from "@shared/models/products";
 
+export type PurchaseType = "one-time" | "restock" | "inventory";
+
 export interface CartItem {
   product: ProductWithRelations;
   variant?: ProductVariant;
   quantity: number;
+  purchaseType: PurchaseType;
+  propertyId?: number;
+  unitId?: number;
+  notes?: string;
+}
+
+export interface CartAddParams {
+  product: ProductWithRelations;
+  variant?: ProductVariant;
+  quantity: number;
+  purchaseType: PurchaseType;
+  propertyId?: number;
+  unitId?: number;
+  notes?: string;
 }
 
 interface CartContextValue {
   items: CartItem[];
-  addToCart: (product: ProductWithRelations, variant?: ProductVariant, quantity?: number) => void;
+  addToCart: (params: CartAddParams) => void;
   removeFromCart: (productId: number, variantId?: number) => void;
   updateQuantity: (productId: number, variantId: number | undefined, quantity: number) => void;
   clearCart: () => void;
@@ -40,12 +56,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items]);
 
-  const addToCart = useCallback((product: ProductWithRelations, variant?: ProductVariant, quantity = 1) => {
+  const addToCart = useCallback((params: CartAddParams) => {
+    const { product, variant, quantity, purchaseType, propertyId, unitId, notes } = params;
+    
     setItems((prev) => {
       const existingIndex = prev.findIndex(
         (item) =>
           item.product.id === product.id &&
-          (item.variant?.id ?? null) === (variant?.id ?? null)
+          (item.variant?.id ?? null) === (variant?.id ?? null) &&
+          item.purchaseType === purchaseType &&
+          item.propertyId === propertyId &&
+          item.unitId === unitId
       );
 
       if (existingIndex >= 0) {
@@ -53,11 +74,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         updated[existingIndex] = {
           ...updated[existingIndex],
           quantity: updated[existingIndex].quantity + quantity,
+          notes: notes || updated[existingIndex].notes,
         };
         return updated;
       }
 
-      return [...prev, { product, variant, quantity }];
+      return [...prev, { product, variant, quantity, purchaseType, propertyId, unitId, notes }];
     });
   }, []);
 

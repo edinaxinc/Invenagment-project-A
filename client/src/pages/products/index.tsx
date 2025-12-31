@@ -3,27 +3,24 @@ import { Switch, Route, Redirect } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdminView } from "@/contexts/AdminViewContext";
-import { useCart } from "@/contexts/CartContext";
-import { useToast } from "@/hooks/use-toast";
-import { TabNavigation, PlaceholderContent } from "@/components/layout";
+import { TabNavigation } from "@/components/layout";
 import {
   SearchInput,
   ViewToggle,
   ProductCard,
   ProductListItem,
   ProductDetailModal,
-  AddProductModal,
+  AddToCartModal,
   StaffRequestProductForm,
   type ViewMode,
 } from "@/components/products";
 import { FilterPanel } from "@/components/products/FilterPanel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
 import { CategoriesTab } from "./CategoriesTab";
 import { VendorsTab } from "./VendorsTab";
 import { VariantsTab } from "./VariantsTab";
 import { BundlesTab } from "./BundlesTab";
+import { ProductManagementTab } from "./ProductManagementTab";
 import { ProductRequestsTab } from "./ProductRequestsTab";
 import type { ProductWithRelations, Category, Vendor } from "@shared/models/products";
 
@@ -35,6 +32,7 @@ const getProductTabs = (isAdmin: boolean) => {
       { label: "Variants", path: "variants", adminOnly: true },
       { label: "Vendors", path: "vendors", adminOnly: true },
       { label: "Bundles", path: "bundles", adminOnly: true },
+      { label: "Product Management", path: "management", adminOnly: true },
       { label: "Product Requests", path: "requests", adminOnly: true },
     ];
   }
@@ -47,17 +45,15 @@ const getProductTabs = (isAdmin: boolean) => {
 function ProductsTab() {
   const { user } = useAuth();
   const { isAdminView } = useAdminView();
-  const { addToCart } = useCart();
-  const { toast } = useToast();
   const isAdmin = user?.role === "admin" && isAdminView;
 
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedProduct, setSelectedProduct] = useState<ProductWithRelations | null>(null);
+  const [cartProduct, setCartProduct] = useState<ProductWithRelations | null>(null);
   const [selectedCategories, setSelectedCategories] = useState<(string | number)[]>([]);
   const [selectedVendors, setSelectedVendors] = useState<(string | number)[]>([]);
   const [selectedAccessTypes, setSelectedAccessTypes] = useState<(string | number)[]>([]);
-  const [showAddProduct, setShowAddProduct] = useState(false);
 
   const { data: products = [], isLoading: productsLoading } = useQuery<ProductWithRelations[]>({
     queryKey: ["/api/products", search],
@@ -101,11 +97,7 @@ function ProductsTab() {
   };
 
   const handleAddToCart = (product: ProductWithRelations) => {
-    addToCart(product);
-    toast({
-      title: "Added to cart",
-      description: `${product.name} has been added to your cart.`,
-    });
+    setCartProduct(product);
   };
 
   const filterSections = [
@@ -155,12 +147,6 @@ function ProductsTab() {
 
         <div className="flex items-center gap-2">
           <ViewToggle mode={viewMode} onChange={setViewMode} />
-          {isAdmin && (
-            <Button className="gap-2" onClick={() => setShowAddProduct(true)} data-testid="button-add-product">
-              <Plus className="h-4 w-4" />
-              Add Product
-            </Button>
-          )}
         </div>
       </div>
 
@@ -187,7 +173,6 @@ function ProductsTab() {
               product={product}
               onView={setSelectedProduct}
               onAddToCart={handleAddToCart}
-              showActions={isAdmin}
             />
           ))}
         </div>
@@ -199,7 +184,6 @@ function ProductsTab() {
               product={product}
               onView={setSelectedProduct}
               onAddToCart={handleAddToCart}
-              showActions={isAdmin}
             />
           ))}
         </div>
@@ -212,10 +196,11 @@ function ProductsTab() {
         onAddToCart={handleAddToCart}
       />
 
-      {isAdmin && (
-        <AddProductModal
-          open={showAddProduct}
-          onClose={() => setShowAddProduct(false)}
+      {cartProduct && (
+        <AddToCartModal
+          product={cartProduct}
+          open={!!cartProduct}
+          onClose={() => setCartProduct(null)}
         />
       )}
     </div>
@@ -250,6 +235,9 @@ export default function ProductsPage() {
           </Route>
           <Route path="/products/bundles">
             {isAdmin ? <BundlesTab /> : <Redirect to="/products" />}
+          </Route>
+          <Route path="/products/management">
+            {isAdmin ? <ProductManagementTab /> : <Redirect to="/products" />}
           </Route>
           <Route path="/products/requests">
             {isAdmin ? <ProductRequestsTab /> : <Redirect to="/products" />}

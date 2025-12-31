@@ -6,4 +6,6 @@ export { ProductListItem } from "./ProductListItem";
 export { ProductDetailModal } from "./ProductDetailModal";
 export { ViewToggle, type ViewMode } from "./ViewToggle";
 export { AddProductModal } from "./AddProductModal";
+export { AddToCartModal } from "./AddToCartModal";
+export { ImportCSVModal } from "./ImportCSVModal";
 export { StaffRequestProductForm } from "./StaffRequestProductForm";

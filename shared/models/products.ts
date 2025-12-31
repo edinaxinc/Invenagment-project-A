@@ -60,6 +60,7 @@ export const vendors = pgTable("vendors", {
 export const products = pgTable("products", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   name: varchar("name", { length: 255 }).notNull(),
+  sku: varchar("sku", { length: 100 }).notNull().default(""), // base SKU
   description: text("description"),
   categoryId: integer("category_id").references(() => categories.id),
   vendorId: integer("vendor_id").notNull().references(() => vendors.id),
